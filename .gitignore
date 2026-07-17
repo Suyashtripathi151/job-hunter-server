@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Secrets & local data
+.env
+*.db
+
+# Admin panel build output (compiled from the separate ../job-hunter-admin repo)
+app/static/admin/
+
+# Node (only present if the admin repo ever builds in-tree; normally not)
+node_modules/
