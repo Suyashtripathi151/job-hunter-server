@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from tests.conftest import API, auth_headers, login, make_plan, make_user
 
 
@@ -59,6 +61,63 @@ def test_logout_revokes_refresh_token(client):
     assert client.post(f"{API}/auth/logout", json={"refresh_token": bundle["refresh_token"]}).status_code == 204
     resp = client.post(f"{API}/auth/refresh", json={"refresh_token": bundle["refresh_token"]})
     assert resp.status_code == 401
+
+
+def _extract_verify_token(caplog) -> str:
+    for record in caplog.records:
+        if "verify-email?token=" in record.getMessage():
+            return record.getMessage().split("token=")[1].split()[0]
+    raise AssertionError("no verification email was logged")
+
+
+def test_signup_creates_unverified_user_and_login_is_blocked(client):
+    resp = client.post(f"{API}/auth/signup", json={"email": "new@example.com", "password": "password123"})
+    assert resp.status_code == 201
+
+    resp = client.post(f"{API}/auth/login", json={"email": "new@example.com", "password": "password123"})
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["error"] == "email_not_verified"
+
+
+def test_signup_duplicate_email_409(client):
+    make_user("dup@example.com")
+    resp = client.post(f"{API}/auth/signup", json={"email": "dup@example.com", "password": "password123"})
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["error"] == "email_exists"
+
+
+def test_verify_email_with_bad_token_400(client):
+    resp = client.get(f"{API}/auth/verify-email", params={"token": "not-a-real-token"})
+    assert resp.status_code == 400
+
+
+def test_verify_email_then_login_succeeds(client, caplog):
+    caplog.set_level(logging.INFO, logger="app.mailer")
+    client.post(f"{API}/auth/signup", json={"email": "new@example.com", "password": "password123"})
+    token = _extract_verify_token(caplog)
+
+    assert client.get(f"{API}/auth/verify-email", params={"token": token}).status_code == 200
+    # A used token can't be replayed.
+    assert client.get(f"{API}/auth/verify-email", params={"token": token}).status_code == 400
+
+    bundle = login(client, "new@example.com", "password123")
+    assert bundle["user"]["email"] == "new@example.com"
+
+
+def test_resend_verification_issues_new_usable_token(client, caplog):
+    caplog.set_level(logging.INFO, logger="app.mailer")
+    client.post(f"{API}/auth/signup", json={"email": "resend@example.com", "password": "password123"})
+    caplog.clear()
+
+    assert client.post(f"{API}/auth/resend-verification", json={"email": "resend@example.com"}).status_code == 204
+    token = _extract_verify_token(caplog)
+    assert client.get(f"{API}/auth/verify-email", params={"token": token}).status_code == 200
+
+
+def test_resend_verification_unknown_email_does_not_leak(client):
+    # No account with this email; the endpoint stays silent either way.
+    resp = client.post(f"{API}/auth/resend-verification", json={"email": "ghost@example.com"})
+    assert resp.status_code == 204
 
 
 def test_password_change_and_relogin(client):

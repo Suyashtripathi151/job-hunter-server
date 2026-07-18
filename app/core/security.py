@@ -59,14 +59,28 @@ def decode_access_token(token: str) -> dict:
     return payload
 
 
+def _sha256(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def new_refresh_token() -> tuple[str, str]:
     """Returns (raw_token_for_client, sha256_hash_for_storage)."""
     raw = secrets.token_urlsafe(48)
-    return raw, hash_refresh_token(raw)
+    return raw, _sha256(raw)
 
 
 def hash_refresh_token(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return _sha256(raw)
+
+
+def new_verification_token() -> tuple[str, str]:
+    """Returns (raw_token_for_email_link, sha256_hash_for_storage)."""
+    raw = secrets.token_urlsafe(32)
+    return raw, _sha256(raw)
+
+
+def hash_verification_token(raw: str) -> str:
+    return _sha256(raw)
 
 
 def generate_temp_password() -> str:

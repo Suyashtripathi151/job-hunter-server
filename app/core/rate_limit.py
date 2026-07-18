@@ -19,4 +19,5 @@ limiter = Limiter(
 )
 
 LOGIN_LIMIT = "5/minute"
+SIGNUP_LIMIT = "5/minute"
 AI_LIMIT = "60/minute"

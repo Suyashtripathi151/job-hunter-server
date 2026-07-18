@@ -49,7 +49,10 @@ def main() -> int:
             print(f"User {email} already exists (id={user.id}); not modified.", file=sys.stderr)
             db.commit()
             return 1
-        user = User(email=email, password_hash=hash_password(args.password), full_name=args.full_name, role=args.role)
+        user = User(
+            email=email, password_hash=hash_password(args.password), full_name=args.full_name,
+            role=args.role, email_verified=True,
+        )
         db.add(user)
         db.flush()
         db.add(Subscription(user_id=user.id, plan_id=plan.id))

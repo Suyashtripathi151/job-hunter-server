@@ -46,9 +46,10 @@ def make_plan(**kwargs) -> int:
 
 
 def make_user(email: str, password: str = "password123", role: str = "user",
-              is_active: bool = True, plan_id: int | None = None, **sub_kwargs) -> int:
+              is_active: bool = True, email_verified: bool = True, plan_id: int | None = None, **sub_kwargs) -> int:
     with SessionLocal() as db:
-        user = User(email=email, password_hash=hash_password(password), role=role, is_active=is_active)
+        user = User(email=email, password_hash=hash_password(password), role=role,
+                    is_active=is_active, email_verified=email_verified)
         db.add(user)
         db.flush()
         if plan_id is not None:

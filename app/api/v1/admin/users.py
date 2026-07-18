@@ -34,6 +34,7 @@ def _user_row(db: Session, user: User) -> dict:
         "full_name": user.full_name,
         "role": user.role,
         "is_active": user.is_active,
+        "email_verified": user.email_verified,
         "notes": user.notes,
         "created_at": as_utc(user.created_at).isoformat() if user.created_at else None,
         "last_login_at": as_utc(user.last_login_at).isoformat() if user.last_login_at else None,
@@ -83,7 +84,10 @@ def create_user(body: AdminUserCreate, admin: User = Depends(require_admin), db:
         raise HTTPException(status_code=409, detail={"error": "email_exists"})
     if body.role not in ("user", "admin"):
         raise HTTPException(status_code=422, detail={"error": "invalid_role"})
-    user = User(email=email, password_hash=hash_password(body.password), full_name=body.full_name, role=body.role)
+    user = User(
+        email=email, password_hash=hash_password(body.password), full_name=body.full_name,
+        role=body.role, email_verified=True,
+    )
     db.add(user)
     db.flush()
 

@@ -16,10 +16,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import create_access_token, hash_refresh_token, new_refresh_token, verify_password
+from app.core.mailer import send_verification_email
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    hash_refresh_token,
+    hash_verification_token,
+    new_refresh_token,
+    new_verification_token,
+    verify_password,
+)
 from app.core.timeutils import as_utc, utcnow
-from app.db.models import AuthLog, DeviceSession, User
+from app.db.models import AuthLog, DeviceSession, EmailVerificationToken, Subscription, SubscriptionPlan, User
 from app.services import license_service
+
+VERIFICATION_TOKEN_TTL_HOURS = 24
 
 
 def _log(db: Session, *, email: str, user_id: int | None, success: bool, reason: str, ip: str, device: dict) -> None:
@@ -57,6 +68,10 @@ def login(db: Session, email: str, password: str, device: dict, ip: str) -> dict
         _log(db, email=email, user_id=user.id, success=False, reason="account_disabled", ip=ip, device=device)
         db.commit()
         raise HTTPException(status_code=403, detail={"error": "account_disabled"})
+    if not user.email_verified:
+        _log(db, email=email, user_id=user.id, success=False, reason="email_not_verified", ip=ip, device=device)
+        db.commit()
+        raise HTTPException(status_code=403, detail={"error": "email_not_verified"})
 
     raw, token_hash = new_refresh_token()
     session = DeviceSession(
@@ -76,6 +91,62 @@ def login(db: Session, email: str, password: str, device: dict, ip: str) -> dict
     bundle = _token_bundle(db, user, session, raw)
     db.commit()
     return bundle
+
+
+def _issue_verification_token(db: Session, user: User) -> str:
+    raw, token_hash = new_verification_token()
+    db.add(
+        EmailVerificationToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=utcnow() + timedelta(hours=VERIFICATION_TOKEN_TTL_HOURS),
+        )
+    )
+    return raw
+
+
+def signup(db: Session, email: str, password: str, full_name: str, verify_base_url: str) -> None:
+    email = email.strip().lower()
+    if db.execute(select(User).where(User.email == email)).scalar_one_or_none() is not None:
+        raise HTTPException(status_code=409, detail={"error": "email_exists"})
+
+    user = User(email=email, password_hash=hash_password(password), full_name=full_name, email_verified=False)
+    db.add(user)
+    db.flush()
+
+    plan = db.execute(select(SubscriptionPlan).order_by(SubscriptionPlan.id)).scalars().first()
+    if plan is not None:
+        db.add(Subscription(user_id=user.id, plan_id=plan.id))
+
+    raw_token = _issue_verification_token(db, user)
+    db.commit()
+    send_verification_email(email, f"{verify_base_url}/api/v1/auth/verify-email?token={raw_token}")
+
+
+def verify_email(db: Session, raw_token: str) -> User:
+    token_hash = hash_verification_token(raw_token)
+    record = db.execute(
+        select(EmailVerificationToken).where(EmailVerificationToken.token_hash == token_hash)
+    ).scalar_one_or_none()
+    if record is None or record.used_at is not None or as_utc(record.expires_at) <= utcnow():
+        raise HTTPException(status_code=400, detail={"error": "invalid_or_expired_token"})
+    user = db.get(User, record.user_id)
+    if user is None:
+        raise HTTPException(status_code=400, detail={"error": "invalid_or_expired_token"})
+    record.used_at = utcnow()
+    user.email_verified = True
+    db.commit()
+    return user
+
+
+def resend_verification(db: Session, email: str, verify_base_url: str) -> None:
+    email = email.strip().lower()
+    user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    if user is None or user.email_verified:
+        return  # don't reveal whether the account exists
+    raw_token = _issue_verification_token(db, user)
+    db.commit()
+    send_verification_email(email, f"{verify_base_url}/api/v1/auth/verify-email?token={raw_token}")
 
 
 def _revoke_chain(db: Session, session: DeviceSession) -> None:
