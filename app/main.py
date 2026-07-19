@@ -2,8 +2,9 @@
 
 Serves:
   - the JSON API under /api/v1 (desktop clients + admin panel)
-  - the built React admin SPA under /admin (static files with an
-    index.html fallback for client-side routes)
+  - the built React SPA (public marketing site + admin panel) at the
+    site root (static files with an index.html fallback for
+    client-side routes, e.g. /dashboard, /users)
 """
 
 from __future__ import annotations
@@ -54,10 +55,11 @@ def create_app() -> FastAPI:
 
     if STATIC_ADMIN_DIR.exists():
 
-        @app.get("/admin{path:path}", include_in_schema=False)
-        def admin_spa(path: str):
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):
             # Serve real files (JS/CSS/assets); anything else falls back
-            # to index.html so React Router handles the route.
+            # to index.html so React Router handles the route. Registered
+            # last so it never shadows /api/v1 or /health above.
             candidate = (STATIC_ADMIN_DIR / path.lstrip("/")).resolve()
             if candidate.is_file() and candidate.is_relative_to(STATIC_ADMIN_DIR):
                 return FileResponse(candidate)

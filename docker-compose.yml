@@ -68,6 +68,34 @@ services:
     entrypoint: ["python", "-m", "alembic", "upgrade", "head"]
     profiles: ["tools"] # only runs via `docker compose run --rm migrate`, never on `up`
 
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - internal
+      # `internal` has no outbound routing (by design, to isolate `db`) -
+      # ollama needs `web` too so `ollama pull` can reach registry.ollama.ai.
+      # Not published to the host, so this doesn't expose it externally.
+      - web
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "3.0" # leave a core for app/db/caddy - CPU-only inference, no GPU on this host
+          memory: 6G
+        reservations:
+          memory: 512M
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -135,3 +163,4 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  ollama_data:

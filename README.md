@@ -39,15 +39,18 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 - API docs: http://127.0.0.1:8000/docs
-- Admin panel: http://127.0.0.1:8000/admin (build it first, see below)
+- Public site: http://127.0.0.1:8000/ (build it first, see below)
+- Admin panel: http://127.0.0.1:8000/admin (sign in at `/admin/login`)
 - Health check: http://127.0.0.1:8000/health
 
 ## Admin panel
 
-The admin panel is a **separate repo** (`../job-hunter-admin`). It is
-still served by this backend at `/admin` (same-origin, no CORS) — its
-build writes into this project's `app/static/admin`, and this server
-serves those files. It is not a separate running process.
+The public marketing site and admin panel are a single SPA in a
+**separate repo** (`../job-hunter-admin`). It is served by this backend
+at the site root (same-origin, no CORS) — the public pages live at `/`
+and the admin panel at `/admin`. Its build writes into this project's
+`app/static/admin`, and this server serves those files. It is not a
+separate running process.
 
 ```powershell
 cd ..\job-hunter-admin
@@ -55,10 +58,10 @@ npm install
 npm run build      # -> ..\job-hunter-server\app\static\admin
 ```
 
-Then this server serves it at `http://<server>/admin`. If those static
-files are absent the API still works; only `/admin` 404s. See
-`../job-hunter-admin/README.md` for details and the `ADMIN_BUILD_OUT`
-override.
+Then this server serves it at `http://<server>/`. If those static
+files are absent the API still works; only the root and its client
+routes 404. See `../job-hunter-admin/README.md` for details and the
+`ADMIN_BUILD_OUT` override.
 
 ## Configuration (.env)
 
@@ -130,4 +133,4 @@ alembic revision --autogenerate -m "change"       # after model edits
 - Long random `JWT_SECRET`; real provider API keys; `AI_PROVIDER` set.
 - TLS terminated in front of uvicorn (the desktop client refuses plain
   http:// to remote hosts).
-- `python -m app.seed` for the first admin; everything else via /admin.
+- `python -m app.seed` for the first admin; everything else via the admin panel (`/admin`, once signed in).
