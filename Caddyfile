@@ -1,0 +1,14 @@
+{$DOMAIN} {
+	# Caddy handles ACME (Let's Encrypt) automatically for a public DOMAIN
+	# and persists certs in the caddy_data volume - no manual TLS setup.
+	encode gzip zstd
+
+	reverse_proxy app:8000 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

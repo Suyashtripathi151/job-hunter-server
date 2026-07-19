@@ -17,13 +17,33 @@
 #   - Set DATABASE_URL to PostgreSQL and run `alembic upgrade head`
 #     (AUTO_CREATE_TABLES=false).
 
+# ---- builder: resolve deps into a venv, with pip cache reused across builds ----
+FROM python:3.12-slim AS builder
+WORKDIR /srv
+RUN python -m venv /venv
+ENV PATH="/venv/bin:$PATH"
+COPY requirements.txt .
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt "psycopg[binary]>=3.1"
+
+# ---- runtime: slim image, non-root, only what's needed to run ----
 FROM python:3.12-slim
 WORKDIR /srv
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt "psycopg[binary]>=3.1"
+ENV PATH="/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN groupadd --system app && useradd --system --gid app --home /srv app
+COPY --from=builder /venv /venv
 COPY app/ app/
 COPY alembic/ alembic/
 COPY alembic.ini .
+RUN chown -R app:app /srv
+USER app
 
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)" || exit 1
+
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

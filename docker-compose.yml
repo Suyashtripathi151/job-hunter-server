@@ -1,0 +1,137 @@
+# Production compose stack for a single Ubuntu 24.04 host.
+#
+#   docker compose up -d --build          # start app + db + proxy
+#   docker compose run --rm migrate       # alembic upgrade head (run once per deploy)
+#   docker compose logs -f app
+#
+# Layout: caddy terminates TLS on 80/443 (Let's Encrypt, auto-renewed) and
+# proxies to app. app and db only talk to each other over the internal
+# network - neither is published on the host, which is the main hardening
+# win of this file (smaller attack surface than `docker run -p 8000:8000`).
+#
+# Requires a .env file (copy .env.example) plus:
+#   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DOMAIN
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    build:
+      context: .
+      # BuildKit gives the pip cache mount in the Dockerfile a real cache;
+      # DOCKER_BUILDKIT=1 is the default for `docker compose build` on
+      # current Docker Engine, no extra flag needed on Ubuntu 24.04.
+      dockerfile: Dockerfile
+    image: jobhunter-server:latest
+    restart: unless-stopped
+    init: true # reap zombie processes; avoids needing tini in the image
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      AUTO_CREATE_TABLES: "false" # schema is managed by the migrate service below
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+      - web
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  migrate:
+    image: jobhunter-server:latest
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+    entrypoint: ["python", "-m", "alembic", "upgrade", "head"]
+    profiles: ["tools"] # only runs via `docker compose run --rm migrate`, never on `up`
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      # Data files at PGDATA so the mount point stays out of postgres's
+      # lost+found dir - avoids a common "initdb: directory not empty" trap.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    networks:
+      - web
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+networks:
+  internal: # app <-> db only, no host access
+    driver: bridge
+    internal: true
+  web: # caddy <-> app
+    driver: bridge
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

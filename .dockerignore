@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+*.db
+.env
+.env.example
+README.md
+docker-compose*.yml
+Caddyfile
+build.py
