@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~ && git clone --quiet https://github.com/Suyashtripathi151/job-hunter-server.git && git clone --quiet https://github.com/Suyashtripathi151/job-hunter-admin.git && ls -la ~')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'ls -la ~; echo '\\\\''---'\\\\''; GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/Suyashtripathi151/job-hunter-server.git 2>&1 | head -5; echo '\\\\''---'\\\\''; GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/Suyashtripathi151/job-hunter-admin.git 2>&1 | head -5')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-admin && npm install --silent && npm run build && ls -la ~/job-hunter-server/app/static/admin | head -20')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 ' *)",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && docker compose up -d --build')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && docker compose run --rm migrate')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && docker compose exec -T app python -m app.seed --email '\\\\''suyasht786@gmail.com'\\\\'' --password '\\\\''RamSitaRam@151'\\\\''')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && docker compose ps && echo '\\\\''--- app logs ---'\\\\'' && docker compose logs --tail=50 app')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && sed -i '\\\\''/pydantic-settings>=2.3/a email-validator>=2.0'\\\\'' requirements.txt && grep -A1 -B1 email-validator requirements.txt && docker compose up -d --build app')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && sleep 5 && docker compose ps && echo '\\\\''--- logs ---'\\\\'' && docker compose logs --tail=20 app')",
+      "Bash(curl -s -o /dev/null -w \"health: %{http_code}\\\\n\" https://155-248-241-71.sslip.io/health --max-time 20)",
+      "Bash(curl -s https://155-248-241-71.sslip.io/health --max-time 20)",
+      "Bash(curl -s -o /dev/null -w \"admin: %{http_code}\\\\n\" https://155-248-241-71.sslip.io/admin --max-time 20)",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'docker compose -f ~/job-hunter-server/docker-compose.yml logs --tail=40 caddy')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'sudo iptables -L INPUT -n --line-numbers | head -30; echo '\\\\''---curl from localhost on vm---'\\\\''; curl -s -o /dev/null -w '\\\\''local http: %{http_code}\\\\n'\\\\'' http://127.0.0.1:80 --max-time 5')",
+      "Bash(timeout 20 curl -s -o /dev/null -w \"health: %{http_code}\\\\n\" http://155.248.241.71:80 --max-time 15)",
+      "Bash(timeout 20 curl -s -o /dev/null -w \"health https: %{http_code}\\\\n\" https://155-248-241-71.sslip.io/health --max-time 15)",
+      "Bash(timeout 25 curl -s -o /dev/null -w \"http \\(port 80\\): %{http_code}\\\\n\" http://155.248.241.71:80 --max-time 20)",
+      "Bash(timeout 25 curl -s -o /dev/null -w \"https health: %{http_code}\\\\n\" https://155-248-241-71.sslip.io/health --max-time 20)",
+      "Bash(timeout 25 curl -s https://155-248-241-71.sslip.io/health --max-time 20)",
+      "Bash(timeout 25 curl -s -o /dev/null -w \"https admin: %{http_code}\\\\n\" https://155-248-241-71.sslip.io/admin --max-time 20)",
+      "Bash(timeout 20 curl -v https://155-248-241-71.sslip.io/health --max-time 15)",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && docker compose logs --tail=30 caddy')",
+      "Bash(ssh -i '/c/Users/Suyash/Downloads/ssh-key-2026-07-19 \\(2\\).key' ubuntu@155.248.241.71 'cd ~/job-hunter-server && docker compose restart caddy && sleep 8 && docker compose logs --tail=25 caddy')",
+      "Bash(timeout 20 curl -s -o /dev/null -w \"health: %{http_code}\\\\n\" https://155-248-241-71.sslip.io/health --max-time 15)",
+      "Bash(timeout 20 curl -s https://155-248-241-71.sslip.io/health --max-time 15)",
+      "Bash(timeout 20 curl -s -o /dev/null -w \"admin: %{http_code}\\\\n\" https://155-248-241-71.sslip.io/admin --max-time 15)"
+    ]
+  }
+}

@@ -32,7 +32,7 @@ async def _lifespan(app: FastAPI):
     if settings.auto_create_tables:
         from app.db.base import Base
         from app.db.session import engine
-        import app.db.models  # noqa: F401  (register all tables)
+        import app.db.models 
 
         Base.metadata.create_all(engine)
     yield
