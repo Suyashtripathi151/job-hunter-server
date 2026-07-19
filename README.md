@@ -7,6 +7,17 @@ never leave this server), the per-user answer memory, and audit logs.**
 
 ## Quick start (dev)
 
+`build.py` wraps the venv-create + pip-install steps below (add
+`--with-admin` to also build the admin panel, `--dev` for test deps,
+`--docker` to build the image, `--migrate` to run migrations):
+
+```powershell
+cd server
+python build.py --dev
+```
+
+Manual equivalent:
+
 ```powershell
 cd server
 python -m venv .venv
@@ -21,8 +32,10 @@ python -m app.seed --email admin@example.com --password <password>
 # Optionally create a normal user:
 python -m app.seed --email user@example.com --password <password> --role user
 
-# Run:
-python -m uvicorn app.main:app --reload
+# Run (reads HOST/PORT from .env, default 127.0.0.1:8000):
+python -m app.main
+# ...or with explicit flags / auto-reload, which override .env:
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 - API docs: http://127.0.0.1:8000/docs
@@ -51,6 +64,7 @@ override.
 
 | Variable | Meaning |
 |---|---|
+| `HOST` / `PORT` | IP/port this server listens on - only used by `python -m app.main` (default `127.0.0.1:8000`); `uvicorn ... --host --port` flags and the Dockerfile's CMD override these instead |
 | `DATABASE_URL` | `sqlite:///./jobhunter.db` (dev) or `postgresql+psycopg://...` (prod) |
 | `JWT_SECRET` | HS256 signing key - generate a long random value |
 | `ACCESS_TOKEN_TTL_MINUTES` / `REFRESH_TOKEN_TTL_DAYS` | token lifetimes (30 / 30 default) |

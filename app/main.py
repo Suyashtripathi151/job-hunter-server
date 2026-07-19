@@ -67,3 +67,12 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+
+
+if __name__ == "__main__":
+    # Convenience entry point: `python -m app.main` reads host/port from
+    # settings (HOST/PORT in .env). `python -m uvicorn app.main:app
+    # --host ... --port ...` still works and its flags win over this.
+    import uvicorn
+
+    uvicorn.run("app.main:app", host=settings.host, port=settings.port)

@@ -15,6 +15,12 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./jobhunter.db"
 
+    # Where this server listens - only takes effect when run via
+    # `python -m app.main`. `python -m uvicorn app.main:app --host --port`
+    # and the Dockerfile's own CMD flags override this (see README.md).
+    host: str = "127.0.0.1"
+    port: int = 8000
+
     jwt_secret: str = "dev-secret-change-me"
     access_token_ttl_minutes: int = 30
     refresh_token_ttl_days: int = 30
