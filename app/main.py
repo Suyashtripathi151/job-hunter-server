@@ -14,6 +14,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
@@ -22,6 +23,7 @@ from app.core.config import settings
 from app.core.rate_limit import limiter
 
 STATIC_ADMIN_DIR = Path(__file__).resolve().parent / "static" / "admin"
+RELEASES_DIR = Path(settings.releases_dir).resolve()
 
 
 def _rate_limit_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -52,6 +54,13 @@ def create_app() -> FastAPI:
     @app.get("/health")
     def health():
         return {"status": "ok"}
+
+    if RELEASES_DIR.exists():
+        # Client installers (Windows/macOS/Linux), served under stable,
+        # version-less filenames so publishing a new release never
+        # requires a frontend change - see DEPLOYMENT.md. Registered
+        # before the SPA catch-all below so it isn't shadowed by it.
+        app.mount("/downloads", StaticFiles(directory=RELEASES_DIR), name="downloads")
 
     if STATIC_ADMIN_DIR.exists():
 

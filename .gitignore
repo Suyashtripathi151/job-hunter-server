@@ -13,5 +13,9 @@ venv/
 # Admin panel build output (compiled from the separate ../job-hunter-admin repo)
 app/static/admin/
 
+# Client installers served at /downloads/* - published via scp, never committed
+releases/*
+!releases/.gitkeep
+
 # Node (only present if the admin repo ever builds in-tree; normally not)
 node_modules/

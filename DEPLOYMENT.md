@@ -47,6 +47,40 @@ docker compose run --rm migrate   # only if there are new alembic revisions
 
 ---
 
+## Publishing a new client installer
+
+The public Download page links directly to installer files served by
+this server at `/downloads/<file>` (`app/main.py`'s `StaticFiles` mount,
+backed by the `./releases` directory bind-mounted read-only into `app` -
+see `docker-compose.yml`). Filenames are **fixed, no version number**, so
+publishing a new release is just overwriting the file in place - no
+frontend change, no rebuild, no restart.
+
+Build/gather the three installers (PyInstaller can't cross-compile, so
+Windows is normally built locally and macOS/Linux come from downloading
+the artifacts of a `build-client.yml` run - see that workflow in the
+`job-hunter` repo), then upload each with its exact expected filename:
+
+```bash
+scp JobHunterSetup-<version>.exe   ubuntu@155.248.241.71:~/job-hunter-server/releases/JobHunterSetup.exe
+scp JobHunter-<version>-mac.dmg    ubuntu@155.248.241.71:~/job-hunter-server/releases/JobHunter.dmg
+scp JobHunter-<version>-x86_64.AppImage ubuntu@155.248.241.71:~/job-hunter-server/releases/JobHunter.AppImage
+```
+
+That's it - Caddy/FastAPI reads the file straight off disk on the next
+request, no `docker compose` command needed. Only the current release is
+kept (no history); at ~50-150MB per platform this is a small fraction of
+the 39GB free disk headroom noted below.
+
+The first time this feature is deployed to a fresh VM, `./releases` won't
+exist yet - `docker compose up -d --build app` auto-creates it as an empty
+directory (Docker creates bind-mount sources that don't exist). The
+`/downloads` mount comes up regardless (see `RELEASES_DIR.exists()` guard
+in `app/main.py`); individual platform links just 404 until their file is
+scp'd in.
+
+---
+
 ## One-time VM setup (already done - reference only)
 
 <details>

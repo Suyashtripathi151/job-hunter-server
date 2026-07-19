@@ -44,5 +44,12 @@ class Settings(BaseSettings):
     auto_create_tables: bool = True
     rate_limit_enabled: bool = True
 
+    # Directory the /downloads static mount serves client installers
+    # from (see app/main.py). Publishing a new release is just
+    # overwriting the file at this path with the same filename - no
+    # deploy/rebuild needed. Prod overrides this to /data/releases,
+    # a read-only bind mount (see DEPLOYMENT.md).
+    releases_dir: str = "./releases"
+
 
 settings = Settings()
