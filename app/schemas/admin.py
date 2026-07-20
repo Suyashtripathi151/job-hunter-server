@@ -62,6 +62,64 @@ class AIConfigUpdate(BaseModel):
     clear_anthropic_key: bool = False
 
 
+class AdminProfilePatch(BaseModel):
+    """Partial override for a user's profile - unlike ProfileUpdate (the
+    user-facing full-replace shape), every field here is optional and
+    None means "leave unchanged"."""
+
+    full_name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    current_city: str | None = None
+    preferred_cities: list[str] | None = None
+    experience_years: float | None = None
+    current_ctc: str | None = None
+    expected_ctc: str | None = None
+    notice_period: str | None = None
+    skills: list[str] | None = None
+    skill_experience: dict[str, float] | None = None
+    default_skill_experience_years: float | None = None
+    education: str | None = None
+    portfolio_url: str | None = None
+    linkedin_url: str | None = None
+    github_url: str | None = None
+    resume_headline: str | None = None
+    cover_letter_template: str | None = None
+    work_authorization: str | None = None
+
+    current_company: str | None = None
+    current_role: str | None = None
+    relevant_experience: str | None = None
+    last_working_day: str | None = None
+    earliest_joining_date: str | None = None
+    currently_serving_notice: str | None = None
+    can_buyout_notice: str | None = None
+
+    pref_relocate: str | None = None
+    pref_anywhere_india: str | None = None
+    pref_international: str | None = None
+    pref_travel: str | None = None
+    pref_wfo: str | None = None
+    pref_hybrid: str | None = None
+    pref_remote: str | None = None
+    pref_rotational_shifts: str | None = None
+    pref_night_shifts: str | None = None
+    pref_weekends: str | None = None
+    pref_overtime: str | None = None
+    pref_f2f_interviews: str | None = None
+
+    age: int | None = None
+    gender: str | None = None
+    has_disability: bool | None = None
+    disability_details: str | None = None
+
+
+class AdminResumePatch(BaseModel):
+    label: str | None = None
+    keywords: list[str] | None = None
+    is_default: bool | None = None
+
+
 class ClientConfigUpdate(BaseModel):
     min_client_version: str | None = None
     latest_client_version: str | None = None

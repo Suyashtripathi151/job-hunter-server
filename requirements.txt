@@ -8,6 +8,7 @@ email-validator>=2.0
 argon2-cffi>=23.1
 PyJWT>=2.8
 slowapi>=0.1.9
+python-multipart>=0.0.9
 
 # Production database driver (SQLite needs nothing extra):
 #   pip install "psycopg[binary]>=3.1"

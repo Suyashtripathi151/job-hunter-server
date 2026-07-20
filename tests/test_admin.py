@@ -132,6 +132,67 @@ def test_ai_config_requires_admin(client):
     assert client.get(f"{API}/admin/ai-config", headers=headers).status_code == 403
 
 
+def test_admin_profile_override(client):
+    admin_headers, plan_id = _admin(client)
+    user_id = make_user("profile-user@example.com", plan_id=plan_id)
+
+    resp = client.get(f"{API}/admin/users/{user_id}/profile", headers=admin_headers)
+    assert resp.status_code == 200 and resp.json()["full_name"] == ""
+
+    resp = client.patch(f"{API}/admin/users/{user_id}/profile", headers=admin_headers, json={
+        "full_name": "Overridden Name", "age": 31, "gender": "male",
+        "has_disability": True, "disability_details": "mobility",
+    })
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["full_name"] == "Overridden Name"
+    assert body["age"] == 31 and body["has_disability"] is True
+
+    audit = client.get(f"{API}/admin/logs/audit", headers=admin_headers).json()
+    assert any(r["action"] == "user.profile_update" for r in audit["logs"])
+
+
+def test_admin_profile_override_requires_admin(client):
+    _, _, headers = standard_user(client)
+    assert client.get(f"{API}/admin/users/1/profile", headers=headers).status_code == 403
+    assert client.patch(f"{API}/admin/users/1/profile", headers=headers, json={}).status_code == 403
+
+
+def test_admin_resume_override(client):
+    admin_headers, plan_id = _admin(client)
+    user_id = make_user("resume-user@example.com", plan_id=plan_id)
+
+    resp = client.post(
+        f"{API}/admin/users/{user_id}/resumes", headers=admin_headers,
+        files={"file": ("candidate.pdf", b"admin uploaded bytes", "application/pdf")},
+        data={"label": "Admin Upload", "keywords": "java", "is_default": "true"},
+    )
+    assert resp.status_code == 201, resp.text
+    resume_id = resp.json()["id"]
+
+    listed = client.get(f"{API}/admin/users/{user_id}/resumes", headers=admin_headers).json()["resumes"]
+    assert len(listed) == 1 and listed[0]["id"] == resume_id
+
+    resp = client.get(f"{API}/admin/users/{user_id}/resumes/{resume_id}/download", headers=admin_headers)
+    assert resp.content == b"admin uploaded bytes"
+
+    resp = client.patch(f"{API}/admin/users/{user_id}/resumes/{resume_id}", headers=admin_headers,
+                        json={"label": "Renamed by Admin"})
+    assert resp.json()["label"] == "Renamed by Admin"
+
+    assert client.delete(f"{API}/admin/users/{user_id}/resumes/{resume_id}", headers=admin_headers).status_code == 204
+    assert client.get(f"{API}/admin/users/{user_id}/resumes", headers=admin_headers).json()["resumes"] == []
+
+    audit = client.get(f"{API}/admin/logs/audit", headers=admin_headers).json()
+    actions = [r["action"] for r in audit["logs"]]
+    assert "user.resume_upload" in actions and "user.resume_delete" in actions
+
+
+def test_admin_resume_override_requires_admin(client):
+    _, _, headers = standard_user(client)
+    assert client.get(f"{API}/admin/users/1/resumes", headers=headers).status_code == 403
+
+
 def test_client_config_roundtrip(client):
     admin_headers, _ = _admin(client)
     resp = client.put(f"{API}/admin/client-config", headers=admin_headers, json={

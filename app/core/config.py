@@ -51,5 +51,10 @@ class Settings(BaseSettings):
     # a read-only bind mount (see DEPLOYMENT.md).
     releases_dir: str = "./releases"
 
+    # Directory uploaded resume files are stored under (one subfolder
+    # per user_id). Prod overrides this to a persistent bind mount, same
+    # as releases_dir - see DEPLOYMENT.md.
+    resumes_dir: str = "./data/resumes"
+
 
 settings = Settings()

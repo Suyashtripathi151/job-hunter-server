@@ -6,6 +6,7 @@ import tempfile
 # Must be set before any app module imports (Settings reads env at import).
 _TMPDIR = tempfile.mkdtemp(prefix="jobhunter_server_test_")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMPDIR}/test.db"
+os.environ["RESUMES_DIR"] = f"{_TMPDIR}/resumes"
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["AUTO_CREATE_TABLES"] = "false"
 os.environ["JWT_SECRET"] = "test-secret-0123456789-0123456789-0123456789"
