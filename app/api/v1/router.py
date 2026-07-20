@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import ai, answers, applications, auth, client_config, inquiries, license, me, profile, resumes, runs, telemetry, usage
+from app.api.v1 import ai, answers, applications, auth, client_config, inquiries, license, me, plans, profile, resumes, runs, telemetry, usage
 from app.api.v1.admin import ai_config as admin_ai_config
 from app.api.v1.admin import client_config as admin_client_config
 from app.api.v1.admin import inquiries as admin_inquiries
 from app.api.v1.admin import logs as admin_logs
+from app.api.v1.admin import plan_upgrade_requests as admin_plan_upgrade_requests
 from app.api.v1.admin import plans as admin_plans
 from app.api.v1.admin import profiles as admin_profiles
 from app.api.v1.admin import stats as admin_stats
@@ -27,12 +28,14 @@ api_router.include_router(applications.router)
 api_router.include_router(usage.router)
 api_router.include_router(telemetry.router)
 api_router.include_router(inquiries.router)
+api_router.include_router(plans.router)
 
 admin_router = APIRouter(prefix="/admin")
 admin_router.include_router(admin_users.router)
 admin_router.include_router(admin_profiles.router)
 admin_router.include_router(admin_plans.router)
 admin_router.include_router(admin_subscriptions.router)
+admin_router.include_router(admin_plan_upgrade_requests.router)
 admin_router.include_router(admin_logs.router)
 admin_router.include_router(admin_stats.router)
 admin_router.include_router(admin_client_config.router)

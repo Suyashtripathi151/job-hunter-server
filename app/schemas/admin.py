@@ -27,6 +27,7 @@ class PlanCreate(BaseModel):
     max_ai_requests_per_month: int = 3000
     features: dict = Field(default_factory=lambda: {"ai": True, "scheduler": True})
     is_active: bool = True
+    visibility: str = "public"  # "public" | "admin_only" - see SubscriptionPlan.visibility
 
 
 class PlanPatch(BaseModel):
@@ -37,6 +38,11 @@ class PlanPatch(BaseModel):
     max_ai_requests_per_month: int | None = None
     features: dict | None = None
     is_active: bool | None = None
+    visibility: str | None = None
+
+
+class UpgradeRequestReview(BaseModel):
+    note: str = Field(default="", max_length=500)
 
 
 class SubscriptionPatch(BaseModel):

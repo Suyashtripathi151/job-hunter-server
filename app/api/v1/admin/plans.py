@@ -25,6 +25,7 @@ def _plan_row(db: Session, plan: SubscriptionPlan) -> dict:
         "max_ai_requests_per_month": plan.max_ai_requests_per_month,
         "features": plan.features or {},
         "is_active": plan.is_active,
+        "visibility": plan.visibility,
         "user_count": user_count,
     }
 

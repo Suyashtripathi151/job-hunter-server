@@ -10,6 +10,11 @@ from app.db.base import Base
 
 DEFAULT_FEATURES = {"ai": True, "scheduler": True}
 
+# "public" plans are offered to any user browsing available plans;
+# "admin_only" plans (e.g. a custom/negotiated deal) stay hidden from that
+# list unless the user already holds them - see app/api/v1/plans.py.
+PLAN_VISIBILITIES = ("public", "admin_only")
+
 
 class SubscriptionPlan(Base):
     __tablename__ = "subscription_plans"
@@ -22,6 +27,7 @@ class SubscriptionPlan(Base):
     max_ai_requests_per_month: Mapped[int] = mapped_column(Integer, default=3000)
     features: Mapped[dict] = mapped_column(JSON, default=lambda: dict(DEFAULT_FEATURES))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    visibility: Mapped[str] = mapped_column(String(16), default="public")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
