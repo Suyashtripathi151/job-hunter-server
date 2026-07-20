@@ -40,6 +40,12 @@ COPY app/ app/
 COPY alembic/ alembic/
 COPY alembic.ini .
 RUN chown -R app:app /srv
+# Named volumes mounted here at runtime are empty on first use, so Docker
+# populates them from this path - including ownership. The app container
+# runs cap_drop: ALL (see docker-compose.yml), so it can't chown a
+# root-owned volume itself; this is what makes a fresh resumes_data
+# volume come up owned by `app` instead.
+RUN mkdir -p /data/resumes && chown app:app /data/resumes
 USER app
 
 EXPOSE 8000
