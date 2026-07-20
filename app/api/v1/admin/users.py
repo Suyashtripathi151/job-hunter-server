@@ -10,9 +10,6 @@ from app.core.deps import get_db, require_admin
 from app.core.security import generate_temp_password, hash_password
 from app.core.timeutils import as_utc, utcnow
 from app.db.models import (
-    AIRequestLog,
-    ApplicationLog,
-    AuthLog,
     DeviceSession,
     Subscription,
     SubscriptionPlan,

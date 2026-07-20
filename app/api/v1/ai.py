@@ -3,8 +3,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from sqlalchemy.orm import Session
-
 from app.ai.providers.base import AIProvider
 from app.core.deps import get_current_user, get_db
 from app.core.rate_limit import AI_LIMIT, limiter

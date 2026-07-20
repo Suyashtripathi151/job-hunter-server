@@ -54,16 +54,6 @@ class ProfileUpdate(BaseModel):
     disability_details: str = ""
 
 
-class ResumeMeta(BaseModel):
-    id: int
-    label: str
-    original_filename: str
-    keywords: list[str]
-    is_default: bool
-    size_bytes: int
-    uploaded_at: str
-
-
 class ResumeMetaPatch(BaseModel):
     label: str | None = None
     keywords: list[str] | None = None
