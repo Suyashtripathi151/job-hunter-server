@@ -129,6 +129,9 @@ def patch_user(user_id: int, body: AdminUserPatch, admin: User = Depends(require
     if body.is_active is not None:
         user.is_active = body.is_active
         changes["is_active"] = body.is_active
+    if body.email_verified is not None:
+        user.email_verified = body.email_verified
+        changes["email_verified"] = body.email_verified
     if body.notes is not None:
         user.notes = body.notes
         changes["notes"] = True

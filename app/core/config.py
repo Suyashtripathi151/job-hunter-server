@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3"
 
+    # Brevo (Sendinblue) transactional email - used for the signup/
+    # verification emails. Empty api key = mailer.py just logs instead
+    # of sending (dev convenience, and what the auth tests rely on).
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "Job Hunter"
+
     # Dev convenience: create tables at startup. Production should run
     # `alembic upgrade head` instead and set this false.
     auto_create_tables: bool = True

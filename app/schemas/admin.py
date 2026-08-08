@@ -16,6 +16,7 @@ class AdminUserPatch(BaseModel):
     full_name: str | None = None
     role: str | None = None
     is_active: bool | None = None
+    email_verified: bool | None = None
     notes: str | None = None
 
 
