@@ -25,6 +25,17 @@ from app.main import app as fastapi_app
 API = "/api/v1"
 
 
+# SQLite ignores FOREIGN KEY constraints unless asked, while production
+# PostgreSQL always enforces them - enforce here too so FK bugs (e.g.
+# deleting a user that other rows still reference) fail in tests.
+from sqlalchemy import event  # noqa: E402
+
+
+@event.listens_for(engine, "connect")
+def _sqlite_enforce_fks(dbapi_connection, _record):
+    dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
+
 @pytest.fixture()
 def client():
     Base.metadata.drop_all(engine)

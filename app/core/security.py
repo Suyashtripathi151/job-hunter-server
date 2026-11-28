@@ -30,6 +30,16 @@ def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
+# Verified against when the login email doesn't exist, so an unknown
+# email costs the same argon2 work as a wrong password - otherwise the
+# response time reveals which emails have accounts.
+_DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(16))
+
+
+def burn_password_check(password: str) -> None:
+    verify_password(password, _DUMMY_HASH)
+
+
 def verify_password(password: str, password_hash: str) -> bool:
     try:
         return _hasher.verify(password_hash, password)

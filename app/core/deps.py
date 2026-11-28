@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import jwt as pyjwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,15 @@ from app.db.models import User
 from app.db.session import SessionLocal
 
 _bearer = HTTPBearer(auto_error=False)
+
+
+def client_ip(request: Request) -> str:
+    """Caller's IP for logs. Deliberately NOT read from X-Forwarded-For
+    directly (any client can send that header): uvicorn's proxy-headers
+    support has already rewritten request.client from it, but only when
+    the hop is a trusted proxy (Caddy, per the Dockerfile CMD). This is
+    also the address the rate limiter keys on, so logs and limits agree."""
+    return request.client.host if request.client else ""
 
 
 def get_db():

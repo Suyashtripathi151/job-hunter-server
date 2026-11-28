@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.mailer import send_verification_email
 from app.core.security import (
+    burn_password_check,
     create_access_token,
     hash_password,
     hash_refresh_token,
@@ -60,6 +61,8 @@ def _token_bundle(db: Session, user: User, session: DeviceSession, raw_refresh: 
 def login(db: Session, email: str, password: str, device: dict, ip: str) -> dict:
     email = email.strip().lower()
     user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    if user is None:
+        burn_password_check(password)  # equalize timing with a wrong password
     if user is None or not verify_password(password, user.password_hash):
         _log(db, email=email, user_id=user.id if user else None, success=False, reason="bad_credentials", ip=ip, device=device)
         db.commit()
@@ -194,6 +197,14 @@ def refresh(db: Session, raw_refresh: str) -> dict:
     bundle = _token_bundle(db, user, new_session, raw)
     db.commit()
     return bundle
+
+
+def revoke_all_sessions(db: Session, user_id: int) -> None:
+    """Invalidate every refresh token the user holds (caller commits).
+    Outstanding access tokens still expire on their own within
+    ACCESS_TOKEN_TTL_MINUTES."""
+    for session in db.execute(select(DeviceSession).where(DeviceSession.user_id == user_id)).scalars():
+        session.revoked_at = session.revoked_at or utcnow()
 
 
 def logout(db: Session, raw_refresh: str) -> None:

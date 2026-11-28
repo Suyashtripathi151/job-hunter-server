@@ -38,7 +38,7 @@ python -m app.main
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-- API docs: http://127.0.0.1:8000/docs
+- API docs: http://127.0.0.1:8000/docs (disabled when `ENVIRONMENT=production`)
 - Public site: http://127.0.0.1:8000/ (build it first, see below)
 - Admin panel: http://127.0.0.1:8000/admin (sign in at `/admin/login`)
 - Health check: http://127.0.0.1:8000/health
@@ -69,7 +69,8 @@ routes 404. See `../job-hunter-admin/README.md` for details and the
 |---|---|
 | `HOST` / `PORT` | IP/port this server listens on - only used by `python -m app.main` (default `127.0.0.1:8000`); `uvicorn ... --host --port` flags and the Dockerfile's CMD override these instead |
 | `DATABASE_URL` | `sqlite:///./jobhunter.db` (dev) or `postgresql+psycopg://...` (prod) |
-| `JWT_SECRET` | HS256 signing key - generate a long random value |
+| `ENVIRONMENT` | `development` (default) or `production` - production refuses to start with a placeholder/short `JWT_SECRET` and disables `/docs`; `docker-compose.yml` sets it |
+| `JWT_SECRET` | HS256 signing key - 32+ random chars (enforced in production) |
 | `ACCESS_TOKEN_TTL_MINUTES` / `REFRESH_TOKEN_TTL_DAYS` | token lifetimes (30 / 30 default) |
 | `QUOTA_TZ` | timezone daily quotas reset in (default `Asia/Kolkata`) |
 | `AI_PROVIDER` | `none` \| `openai` \| `claude` \| `ollama` |
@@ -130,7 +131,8 @@ alembic revision --autogenerate -m "change"       # after model edits
 ## Production checklist
 
 - PostgreSQL via `DATABASE_URL`, `AUTO_CREATE_TABLES=false`, `alembic upgrade head`.
-- Long random `JWT_SECRET`; real provider API keys; `AI_PROVIDER` set.
+- `ENVIRONMENT=production` and a long random `JWT_SECRET` (the server won't boot otherwise); real provider API keys; `AI_PROVIDER` set.
+- Back up the `pgdata` and `resumes_data` volumes (e.g. nightly `pg_dump` + a copy of the resumes volume) - neither is backed up by this stack.
 - TLS terminated in front of uvicorn (the desktop client refuses plain
   http:// to remote hosts).
 - `python -m app.seed` for the first admin; everything else via the admin panel (`/admin`, once signed in).

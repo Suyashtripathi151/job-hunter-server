@@ -3,6 +3,21 @@
 	# and persists certs in the caddy_data volume - no manual TLS setup.
 	encode gzip zstd
 
+	# Browser-side hardening for the SPA (public site + admin panel).
+	# The SPA loads only same-origin scripts/styles/images, so a strict
+	# CSP costs nothing - and blocks injected scripts and javascript:
+	# URLs from running on the origin that holds the admin refresh token.
+	# 'unsafe-inline' is for style only (React style={} attributes).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
 	reverse_proxy app:8000 {
 		header_up X-Forwarded-Proto {scheme}
 	}

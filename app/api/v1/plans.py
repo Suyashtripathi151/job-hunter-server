@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
-from app.db.models import PlanUpgradeRequest, Subscription, SubscriptionPlan, User
+from app.db.models import PlanUpgradeRequest, SubscriptionPlan, User
 from app.schemas.plans import PlanUpgradeRequestCreate
 from app.services import license_service
 

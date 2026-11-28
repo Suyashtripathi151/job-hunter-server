@@ -7,7 +7,7 @@ from app.core.deps import get_current_user, get_db
 from app.core.security import hash_password, verify_password
 from app.db.models import User
 from app.schemas.auth import PasswordChangeRequest
-from app.services import license_service, quota_service
+from app.services import auth_service, license_service, quota_service
 
 router = APIRouter(tags=["me"])
 
@@ -34,4 +34,7 @@ def change_password(
     if not verify_password(body.current_password, user.password_hash):
         raise HTTPException(status_code=403, detail={"error": "bad_credentials"})
     user.password_hash = hash_password(body.new_password)
+    # A password change is often a response to a suspected compromise -
+    # sign out every device so a stolen refresh token stops working.
+    auth_service.revoke_all_sessions(db, user.id)
     db.commit()

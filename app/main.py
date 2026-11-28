@@ -19,7 +19,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.v1.router import api_router
-from app.core.config import settings
+from app.core.config import settings, validate_for_production
 from app.core.rate_limit import limiter
 
 STATIC_ADMIN_DIR = Path(__file__).resolve().parent / "static" / "admin"
@@ -35,14 +35,17 @@ async def _lifespan(app: FastAPI):
     if settings.auto_create_tables:
         from app.db.base import Base
         from app.db.session import engine
-        import app.db.models 
+        import app.db.models  # noqa: F401  (registers models on Base.metadata)
 
         Base.metadata.create_all(engine)
     yield
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Job Hunter Server", version="1.0.0", lifespan=_lifespan)
+    validate_for_production(settings)
+    # Interactive docs are a free map of every endpoint - dev only.
+    docs = {} if not settings.is_production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title="Job Hunter Server", version="1.0.0", lifespan=_lifespan, **docs)
 
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)

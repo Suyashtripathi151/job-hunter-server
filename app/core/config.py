@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
 
+    # "production" turns on startup safety checks (see validate_for_
+    # production below) and hides the interactive API docs.
+    # docker-compose.yml sets this; local dev leaves the default.
+    environment: str = "development"
+
     jwt_secret: str = "dev-secret-change-me"
     access_token_ttl_minutes: int = 30
     refresh_token_ttl_days: int = 30
@@ -62,6 +67,30 @@ class Settings(BaseSettings):
     # per user_id). Prod overrides this to a persistent bind mount, same
     # as releases_dir - see DEPLOYMENT.md.
     resumes_dir: str = "./data/resumes"
+
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() == "production"
+
+
+# Placeholder values shipped in code/.env.example. Anyone who knows the
+# signing key can mint an admin JWT, so production refuses to start
+# with one of these (or anything too short to resist brute force).
+_PLACEHOLDER_SECRETS = {"dev-secret-change-me", "change-me", "changeme", "secret", ""}
+MIN_JWT_SECRET_LENGTH = 32
+
+
+def validate_for_production(s: Settings) -> None:
+    """Raise at startup on configuration that is only safe in dev."""
+    if not s.is_production:
+        return
+    if s.jwt_secret in _PLACEHOLDER_SECRETS or len(s.jwt_secret) < MIN_JWT_SECRET_LENGTH:
+        raise RuntimeError(
+            "JWT_SECRET is unset, a placeholder, or shorter than "
+            f"{MIN_JWT_SECRET_LENGTH} chars. Generate one with: "
+            'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
 
 
 settings = Settings()

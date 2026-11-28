@@ -52,12 +52,18 @@ def _send_via_brevo(to: str, subject: str, body: str) -> None:
 
 
 def send_email(to: str, subject: str, body: str) -> None:
-    logger.info("EMAIL to=%s subject=%r\n%s", to, subject, body)
-    if settings.brevo_api_key:
-        try:
-            _send_via_brevo(to, subject, body)
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError):
-            logger.exception("Brevo send failed for %s", to)
+    if not settings.brevo_api_key:
+        # Dev/test: the log line IS the delivery, so include the body.
+        logger.info("EMAIL to=%s subject=%r\n%s", to, subject, body)
+        return
+    # Real delivery: never log the body - it carries single-use
+    # verification links that would let anyone with log access
+    # verify (or later, reset) someone else's account.
+    logger.info("EMAIL to=%s subject=%r (sent via Brevo)", to, subject)
+    try:
+        _send_via_brevo(to, subject, body)
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError):
+        logger.exception("Brevo send failed for %s", to)
 
 
 def send_verification_email(to: str, verify_link: str) -> None:

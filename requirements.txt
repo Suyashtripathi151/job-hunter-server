@@ -9,6 +9,9 @@ argon2-cffi>=23.1
 PyJWT>=2.8
 slowapi>=0.1.9
 python-multipart>=0.0.9
+# IANA timezone data for zoneinfo (QUOTA_TZ). Windows has no system tz
+# database, so without this every quota calculation raises there.
+tzdata>=2024.1
 
 # Production database driver (SQLite needs nothing extra):
 #   pip install "psycopg[binary]>=3.1"

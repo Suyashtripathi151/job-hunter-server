@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_db
+from app.core.deps import client_ip, get_db
 from app.core.rate_limit import LOGIN_LIMIT, SIGNUP_LIMIT, limiter
 from app.schemas.auth import LoginRequest, LogoutRequest, RefreshRequest, ResendVerificationRequest, SignupRequest
 from app.services import auth_service
@@ -18,17 +18,10 @@ _INVALID_TOKEN_HTML = (
 _VERIFIED_HTML = "<h1>Email verified</h1><p>You can now sign in from the Job Hunter app.</p>"
 
 
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else ""
-
-
 @router.post("/login")
 @limiter.limit(LOGIN_LIMIT)
 def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)):
-    return auth_service.login(db, body.email, body.password, body.device.model_dump(), _client_ip(request))
+    return auth_service.login(db, body.email, body.password, body.device.model_dump(), client_ip(request))
 
 
 @router.post("/signup", status_code=201)

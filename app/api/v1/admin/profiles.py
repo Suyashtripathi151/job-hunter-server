@@ -53,7 +53,7 @@ def list_user_resumes(user_id: int, admin: User = Depends(require_admin), db: Se
 def upload_user_resume(
     user_id: int,
     file: UploadFile = File(...),
-    label: str = Form(...),
+    label: str = Form(..., max_length=255),
     keywords: str = Form(""),
     is_default: bool = Form(False),
     admin: User = Depends(require_admin),
@@ -103,4 +103,4 @@ def download_user_resume(
     path = resume_service.resolve_path(resume)
     if not path.exists():
         raise HTTPException(status_code=404, detail={"error": "file_missing"})
-    return FileResponse(path, filename=resume.original_filename, media_type=resume.content_type or "application/octet-stream")
+    return FileResponse(path, filename=resume.original_filename, media_type=resume_service.media_type(resume))

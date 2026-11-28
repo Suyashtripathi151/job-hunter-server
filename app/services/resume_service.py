@@ -17,7 +17,15 @@ from app.core.config import settings
 from app.core.timeutils import utcnow
 from app.db.models import UserResume
 
-ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx"}
+# Extension -> the only Content-Type we'll ever serve that file as. The
+# uploader's own Content-Type header is ignored: trusting it would let
+# someone store a ".pdf" that downloads as text/html.
+_CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+ALLOWED_EXTENSIONS = set(_CONTENT_TYPES)
 MAX_SIZE_BYTES = 10 * 1024 * 1024
 _CHUNK_SIZE = 1024 * 1024
 
@@ -42,6 +50,12 @@ def get_for_user(db: Session, user_id: int, resume_id: int) -> UserResume | None
 
 def resolve_path(resume: UserResume) -> Path:
     return Path(settings.resumes_dir) / str(resume.user_id) / resume.stored_filename
+
+
+def media_type(resume: UserResume) -> str:
+    """Content-Type to serve on download - from the extension, so rows
+    stored before uploads were normalized are covered too."""
+    return _CONTENT_TYPES.get(Path(resume.original_filename).suffix.lower(), "application/octet-stream")
 
 
 def save_upload(
@@ -81,7 +95,7 @@ def save_upload(
         label=label,
         original_filename=original,
         stored_filename=stored_name,
-        content_type=upload_file.content_type or "",
+        content_type=_CONTENT_TYPES[ext],
         size_bytes=size,
         keywords=keywords,
         is_default=is_default,

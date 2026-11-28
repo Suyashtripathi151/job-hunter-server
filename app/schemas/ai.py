@@ -10,12 +10,15 @@ class JobRef(BaseModel):
 
 
 class AIAnswerRequest(BaseModel):
-    question: str
-    question_key: str = ""  # normalized client-side; server re-normalizes anyway
-    options: list[str] | None = None
-    input_type: str = "text"
-    positivity: str = "balanced"
-    profile_context: str = ""
+    # Bounds keep one request from forwarding an arbitrarily large
+    # prompt to the paid AI provider (cost) - far above real use: a
+    # screening question is a sentence, the profile summary ~1-2 KB.
+    question: str = Field(max_length=4000)
+    question_key: str = Field(default="", max_length=4000)  # normalized client-side; server re-normalizes anyway
+    options: list[str] | None = Field(default=None, max_length=200)
+    input_type: str = Field(default="text", max_length=32)
+    positivity: str = Field(default="balanced", max_length=32)
+    profile_context: str = Field(default="", max_length=20_000)
     run_id: str | None = None
     job: JobRef | None = None
 
