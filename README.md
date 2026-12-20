@@ -147,4 +147,4 @@ alembic revision --autogenerate -m "change"       # after model edits
 - Back up the `pgdata` and `resumes_data` volumes (e.g. nightly `pg_dump` + a copy of the resumes volume) - neither is backed up by this stack.
 - TLS terminated in front of uvicorn (the desktop client refuses plain
   http:// to remote hosts).
-- `python -m app.seed` for the first admin; everything else via the admin panel (`/admin`, once signed in).
+- `python -m app.seed` for the first admin, `python -m app.set_password --email <email>` to change any user's password; everything else via the admin panel (`/admin`, once signed in). Production steps: `DEPLOYMENT.md`.

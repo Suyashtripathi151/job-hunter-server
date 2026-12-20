@@ -5,9 +5,8 @@
 #   ADMIN_DOMAIN  admin panel + API + installers (this backend)
 #
 # Both come from .env. ADMIN_DOMAIN may list several comma-separated
-# hostnames, e.g. "job-hunter-admin.jesterclub.in, 1-2-3-4.sslip.io",
-# because {$VAR} is substituted before the Caddyfile is parsed. Keep an
-# old hostname listed while installed clients still point at it.
+# hostnames, e.g. "job-hunter-admin.jesterclub.in, admin.example.com",
+# because {$VAR} is substituted before the Caddyfile is parsed.
 
 # Browser-side hardening shared by both sites. Each SPA loads only
 # same-origin scripts/styles/images, so a strict CSP costs nothing - and

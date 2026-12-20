@@ -1,289 +1,360 @@
-# Deploying to the Ubuntu/OCI VM
+# Job Hunter: Deployment Guide
 
-Live at:
-
-| URL | Serves | Repo |
-|---|---|---|
-| https://job-hunter.jesterclub.in | Public marketing site (static) | `job-hunter-site` |
-| https://job-hunter-admin.jesterclub.in/admin | Admin panel | `job-hunter-admin` |
-| https://job-hunter-admin.jesterclub.in/api/v1 | API used by the desktop client and admin panel | this repo |
-
-Stack: `docker-compose.yml` runs `app` (this repo) + `db` (Postgres) +
-`caddy` (reverse proxy / TLS for both hostnames). The admin panel is built
-into `app/static/admin` and baked into the `app` image at build time. The
-public site is plain static files that Caddy serves from
-`~/job-hunter-site/dist`. Neither has its own container.
-
-Server: `ubuntu@130.210.41.127` (OCI instance, ~1GB RAM + 4GB swap, no
-GPU). An untracked `docker-compose.override.yml` on the VM disables the
-`ollama` service, which needs ~6GB. See [Ollama](#ollama).
-
-`130-210-41-127.sslip.io` is still listed in `ADMIN_DOMAIN` as an alias,
-so clients configured with that address keep working.
-
-The previous VM (`ubuntu@155.248.241.71`, `https://155-248-241-71.sslip.io`,
-4 vCPU / 16GB, ran Ollama) is a separate deployment with its own database.
-Client builds up to and including the one that defaulted to that address
-still talk to it.
+Everything about running Job Hunter in production: what runs where, how to
+update each part, the deploy scripts, passwords, installers, backups and
+troubleshooting. **No secrets are kept in this file**; see
+[Credentials](#credentials) for where they live.
 
 ---
 
-## Updating the public site
+## 1. Overview
 
-From a checkout of `job-hunter-site` on your machine:
+| URL | What | Source repo | How it's served |
+|---|---|---|---|
+| https://job-hunter.jesterclub.in | Public marketing site | `job-hunter-site` (private) | Static files from `~/job-hunter-site/dist`, served by Caddy |
+| https://job-hunter-admin.jesterclub.in/admin | Admin panel | `job-hunter-admin` (private) | Built into `app/static/admin`, served by `app` |
+| https://job-hunter-admin.jesterclub.in/api/v1 | API (desktop client + admin panel) | `job-hunter-server` (public, this repo) | `app` container |
+| `/downloads/*` on either domain | Client installers | n/a | Files in `~/job-hunter-server/releases/`, served by `app` |
 
-```powershell
-python deploy.py --key <path-to-ssh-key>
+The desktop client (`job-hunter` repo, `client/` folder, branch `client`)
+talks to `https://job-hunter-admin.jesterclub.in` by default
+(`client/config/default_config.json`).
+
+### The VM
+
+| | |
+|---|---|
+| Host | `ubuntu@130.210.41.127` (Oracle Cloud, Ubuntu 22.04) |
+| SSH | `ssh -i <path-to>/ssh-key-2026-10-29.key ubuntu@130.210.41.127` |
+| Size | ~1GB RAM + 4GB swap, no GPU |
+| Firewall | Ports 22, 80 and 443 open (both OCI layers; see [OCI firewalls](#oci-has-two-firewalls)) |
+
+```
+~/job-hunter-server/          git clone of this repo (public)
+  .env                        secrets + domains (not in git)
+  docker-compose.override.yml VM-only: keeps ollama switched off (not in git)
+  app/static/admin/           admin panel build (uploaded by job-hunter-admin/deploy.py)
+  releases/                   client installers (uploaded by hand, see section 5)
+~/job-hunter-site/dist/       public site build (uploaded by job-hunter-site/deploy.py)
+~/admin-credentials.txt       admin login (chmod 600)
 ```
 
-This builds locally, uploads the build, and swaps it into
+### Containers (`docker compose ps` in `~/job-hunter-server`)
+
+| Service | Role | Notes |
+|---|---|---|
+| `caddy` | HTTPS for both domains (Let's Encrypt, auto-renewed) | Only container with published ports (80/443) |
+| `app` | FastAPI: API, admin panel, `/downloads` | 512MB memory cap |
+| `db` | Postgres 16 | Internal network only, data in `pgdata` volume |
+| `ollama` | Local AI model | **Off on this VM.** Too big for 1GB RAM; see [Ollama](#ollama) |
+
+Docker volumes: `pgdata` (database), `resumes_data` (uploaded resumes),
+`caddy_data` / `caddy_config` (certificates).
+
+### Local machine layout (for the deploy scripts)
+
+The scripts expect the repos side by side:
+
+```
+D:\job-hunter-server\   this repo
+D:\job-hunter-admin\    admin panel
+D:\job-hunter-site\     public site
+D:\job-hunter\          desktop client
+```
+
+Building the site and admin panel needs Node.js. Running the `deploy.py`
+scripts needs Python 3 and `ssh`/`scp` on PATH.
+
+---
+
+## 2. Updating each part
+
+### Public site (`job-hunter-site`)
+
+```powershell
+cd D:\job-hunter-site
+python deploy.py --key "$HOME\Downloads\ssh-key-2026-10-29.key"
+```
+
+This builds `dist/` locally, uploads it and swaps it in at
 `~/job-hunter-site/dist`. It's live immediately; Caddy needs no restart.
 
-## Updating the admin panel UI
-
-From a checkout of `job-hunter-admin` next to this repo:
+### Admin panel (`job-hunter-admin`)
 
 ```powershell
-python deploy.py --key <path-to-ssh-key>
+cd D:\job-hunter-admin
+python deploy.py --key "$HOME\Downloads\ssh-key-2026-10-29.key"
 ```
 
-This builds into `../job-hunter-server/app/static/admin`, uploads it to the
-same path on the VM, and runs `docker compose up -d --build app` there, which
-rebuilds the image with the new files baked in. `caddy` and `db` are
-untouched. Verify: `curl -s https://job-hunter-admin.jesterclub.in/admin | grep -o 'index-[A-Za-z0-9_-]*\.\(js\|css\)'`
-and confirm the asset hash changed.
+This builds into `..\job-hunter-server\app\static\admin`, uploads it to the
+same path on the VM, then runs `docker compose up -d --build app` there to
+bake the new files into the image. `db` and `caddy` are untouched.
 
-The VM has no Node and no access to the private site/admin repos. Both are
-built on your machine and only the build output is uploaded.
+### Server (`job-hunter-server`)
 
-## Updating the server (this repo)
+Commit and push to `main`, then:
 
 ```bash
 ssh -i <key> ubuntu@130.210.41.127
 cd ~/job-hunter-server
-git pull --ff-only        # public repo, no auth needed
-docker compose up -d --build app
-docker compose up -d caddy        # only if Caddyfile / caddy env changed (recreates caddy)
-docker compose run --rm migrate   # only if there are new alembic revisions
+git pull --ff-only
+docker compose up -d --build app      # rebuild + restart the API
+docker compose run --rm migrate       # apply DB migrations (safe to run every time)
+docker compose up -d caddy            # only if Caddyfile or SITE_DOMAIN/ADMIN_DOMAIN changed
 ```
+
+The image is built from `app/`, which includes `app/static/admin`. That
+folder is not in git; it holds whatever `job-hunter-admin/deploy.py` last
+uploaded, so rebuilding `app` keeps the current admin panel.
+
+### Desktop client (`job-hunter`)
+
+See section 5 to build installers and publish them.
+
+### Deploy script options
+
+Both `deploy.py` scripts accept:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--key PATH` | `DEPLOY_KEY` env var | SSH private key |
+| `--host USER@HOST` | `DEPLOY_HOST` env var, else `ubuntu@job-hunter.jesterclub.in` | Target VM |
+| `--skip-build` | off | Upload the existing build without rebuilding |
 
 ---
 
-## Publishing a new client installer
+## 3. Credentials
 
-The public site's Download page links directly to installer files served by
-this server at `/downloads/<file>` (Caddy forwards `/downloads/*` from the
-site's domain to `app`) (`app/main.py`'s `StaticFiles` mount,
-backed by the `./releases` directory bind-mounted read-only into `app` -
-see `docker-compose.yml`). Filenames are **fixed, no version number**, so
-publishing a new release is just overwriting the file in place - no
-frontend change, no rebuild, no restart.
+| What | Where |
+|---|---|
+| Admin panel login | `~/admin-credentials.txt` on the VM (email + password) |
+| VM SSH key | `ssh-key-2026-10-29.key` (kept off GitHub) |
+| `JWT_SECRET`, `POSTGRES_PASSWORD`, `BREVO_API_KEY` | `~/job-hunter-server/.env` on the VM (chmod 600) |
+| GitHub | Your account; the VM has no GitHub credentials |
 
-Build/gather the three installers (PyInstaller can't cross-compile, so
-Windows is normally built locally and macOS/Linux come from downloading
-the artifacts of a `build-client.yml` run - see that workflow in the
-`job-hunter` repo), then upload each with its exact expected filename:
+Never commit any of these. `.env` is in `.gitignore`.
+
+### Change a user's password (including the admin)
+
+**If you can log in**, change it from the client or admin panel. Any user can
+also call `PUT /api/v1/me/password`.
+
+**If you can't, or for scripting**, run this on the VM. It prompts twice and
+echoes nothing:
 
 ```bash
-scp JobHunterSetup-<version>.exe   ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunterSetup.exe
-scp JobHunter-<version>-mac.dmg    ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunter.dmg
-scp JobHunter-<version>-x86_64.AppImage ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunter.AppImage
+cd ~/job-hunter-server
+docker compose exec app python -m app.set_password --email <admin-email>
 ```
 
-That's it - Caddy/FastAPI reads the file straight off disk on the next
-request, no `docker compose` command needed. Only the current release is
-kept (no history); at ~50-150MB per platform this is a small fraction of
-the 39GB free disk headroom noted below.
+Non-interactive form. The password is read from stdin, so it stays out of
+shell history and process lists:
 
-The first time this feature is deployed to a fresh VM, `./releases` won't
-exist yet - `docker compose up -d --build app` auto-creates it as an empty
-directory (Docker creates bind-mount sources that don't exist). The
-`/downloads` mount comes up regardless (see `RELEASES_DIR.exists()` guard
-in `app/main.py`); individual platform links just 404 until their file is
-scp'd in.
+```bash
+read -rs PW && printf '%s\n' "$PW" | docker compose exec -T app python -m app.set_password --email <admin-email> --password-stdin; unset PW
+```
+
+Either way, all of that user's sessions are signed out. Afterwards, update
+`~/admin-credentials.txt`.
+
+**Reset another user's password** from the admin panel (Users, open a user,
+Reset password). It shows a one-time temporary password.
+
+### Create the first admin (fresh database only)
+
+```bash
+docker compose exec app python -m app.seed --email <email> --password '<password>'
+```
+
+`seed` refuses to modify an existing user; use `set_password` for that.
+
+### Rotate other secrets
+
+- **`JWT_SECRET`**: edit `.env`, then `docker compose up -d app`. Every user
+  is signed out.
+- **`POSTGRES_PASSWORD`**: change it in Postgres first
+  (`docker compose exec db psql -U jobhunter -c "ALTER USER jobhunter PASSWORD '...'"`),
+  then in `.env`, then `docker compose up -d app`.
 
 ---
 
-## One-time VM setup (already done - reference only)
+## 4. Configuration (`.env` on the VM)
 
-<details>
-<summary>Steps used for the initial deploy, in case the VM is ever rebuilt</summary>
+See `.env.example` for every variable. The deployment-specific ones:
 
-1. Install Docker Engine + Compose plugin (official Docker apt repo), add
-   `ubuntu` to the `docker` group.
-2. `ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable`
-   - **not sufficient by itself on OCI**, see below.
-3. Clone `job-hunter-server` (public, plain `git clone https://...`) into
-   `~ubuntu/job-hunter-server`. No Node and no access to the private
-   site/admin repos is needed on the VM.
-4. `cp .env.example .env`, fill in `JWT_SECRET` (generate with
-   `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`),
-   `POSTGRES_PASSWORD`, `SITE_DOMAIN` and `ADMIN_DOMAIN` (see
-   [Domains](#domains) below).
-5. From your machine, run `python deploy.py` in `job-hunter-admin`, which
-   uploads the admin build and builds `app`, and in `job-hunter-site`,
-   which uploads the site to `~/job-hunter-site/dist`.
-6. `docker compose up -d --build`, then `docker compose run --rm migrate`,
-   then `docker compose exec app python -m app.seed --email ... --password ...`
-   to create the first admin user.
+| Variable | Value on this VM |
+|---|---|
+| `SITE_DOMAIN` | `job-hunter.jesterclub.in` |
+| `ADMIN_DOMAIN` | `job-hunter-admin.jesterclub.in` (can be a comma-separated list) |
+| `SITE_DIR` | unset, so the default `../job-hunter-site` |
+| `ENVIRONMENT` | set to `production` by compose (refuses weak `JWT_SECRET`, hides `/docs`) |
 
-</details>
+After editing `.env`, recreate whatever reads it: `docker compose up -d app`
+and/or `docker compose up -d caddy`.
 
-### OCI has *two* firewalls, not one
+### Domains / DNS
 
-`ufw` alone was not enough to reach the app from the internet. OCI images
-ship with a **pre-existing raw iptables ruleset** (separate from `ufw`) whose
-`INPUT` chain has policy `DROP` and only explicitly `ACCEPT`s port 22 -
-that rule sits *before* `ufw`'s own chains, so `ufw`'s allow rules never even
-get evaluated. Fix (already applied on this VM):
-
-```bash
-sudo iptables -I INPUT 5 -p tcp --dport 80  -m state --state NEW,ESTABLISHED -j ACCEPT
-sudo iptables -I INPUT 6 -p tcp --dport 443 -m state --state NEW,ESTABLISHED -j ACCEPT
-sudo netfilter-persistent save   # or: sudo iptables-save > /etc/iptables/rules.v4
-```
-Check with `sudo iptables -L INPUT -n --line-numbers` - the ACCEPT rules for
-80/443 must appear **above** the `REJECT ... reject-with icmp-host-prohibited`
-line.
-
-On top of that, OCI has a **cloud-level firewall** (Security List / Network
-Security Group) entirely outside the VM, only editable in the OCI Console:
-**Networking -> Virtual Cloud Networks -> your VCN -> Security Lists ->
-Default Security List -> Add Ingress Rules** - Source CIDR `0.0.0.0/0`
-(exactly `/0`, not `/8` or `/24` - those get rejected by OCI as invalid
-source blocks), TCP, port 80, and again for port 443. If the VM's VNIC has a
-Network Security Group attached, add the same two rules there too.
-
-Both layers have to be open before Let's Encrypt (or anything else) can
-reach the box on 80/443.
-
-### Domains
-
-Two DNS **A records** at the `jesterclub.in` registrar, both pointing at
+Two A records at the `jesterclub.in` DNS provider, both pointing at
 `130.210.41.127`:
 
-| Hostname | `.env` variable |
+| Name | Used for |
 |---|---|
-| `job-hunter.jesterclub.in` | `SITE_DOMAIN` |
-| `job-hunter-admin.jesterclub.in` | `ADMIN_DOMAIN` |
+| `job-hunter` | `SITE_DOMAIN` |
+| `job-hunter-admin` | `ADMIN_DOMAIN` |
 
-The VM's `.env` has
-`ADMIN_DOMAIN=job-hunter-admin.jesterclub.in, 130-210-41-127.sslip.io`.
-`ADMIN_DOMAIN` can be a comma-separated list, and the sslip.io name keeps
-working for clients configured with it. `sslip.io` is free wildcard DNS
-(`<ip-with-dashes>.sslip.io` resolves to that IP), which is how the server
-got trusted TLS before a domain was bought. The desktop client refuses
-plain `http://` to remote hosts.
+Caddy gets and renews the Let's Encrypt certificates on its own. To add or
+move a domain: create the DNS record first, update `.env`, then
+`docker compose up -d caddy`.
 
-Caddy fetches a Let's Encrypt cert for each hostname by itself. After
-changing either variable, run `docker compose up -d caddy` to recreate it with
-the new env. No app rebuild is needed.
+---
 
-**Gotcha hit during setup**: Caddy automatically falls back to the Let's
-Encrypt **staging** CA after repeated certificate-issuance failures, to
-avoid burning production rate limits. A staging cert is not trusted by real
-clients (browsers or the desktop app), even though the TLS handshake
-"succeeds". If a fix (e.g. opening the firewall) lands after Caddy has
-already fallen back, `docker compose restart caddy` to force a clean retry
-against the production CA - check `docker compose logs caddy` and confirm
-`"issuer":"acme-v02.api.letsencrypt.org-directory"` (not `-staging-`) in the
-`certificate obtained successfully` line.
+## 5. Client installers
 
-### Repo auth on the VM
+The site's Download page links to fixed, version-less filenames under
+`/downloads/`:
 
-`job-hunter-server` is public - plain HTTPS clone/pull, no credentials.
-`job-hunter-admin` and `job-hunter-site` are private and are **not** cloned
-on the current VM. Their `deploy.py` scripts build on your machine and
-upload only the build output over SSH, so the VM needs no GitHub
-credentials or Node. The previous VM (155.248.241.71) used a read-only
-deploy key for `job-hunter-admin` and built on the VM itself.
+| Platform | File on the VM |
+|---|---|
+| Windows | `~/job-hunter-server/releases/JobHunterSetup.exe` |
+| macOS | `~/job-hunter-server/releases/JobHunter.dmg` |
+| Linux | `~/job-hunter-server/releases/JobHunter.AppImage` |
+
+Publishing a release means overwriting the file. It goes live immediately
+with no rebuild or restart.
+
+**Build** (each OS builds its own installer; see `job-hunter/client/BUILD.md`):
+
+```powershell
+cd D:\job-hunter\client
+python build.py                 # Windows: needs Inno Setup 6
+# -> packaging\windows\output\JobHunterSetup-<version>.exe
+```
+
+Or push a `v*` tag to run the GitHub Actions workflow, which builds all
+three. To keep uncommitted work out of a release, build from a clean
+checkout (e.g. `git worktree add --detach ..\jh-client-build client`).
+
+**Publish**:
+
+```bash
+scp -i <key> JobHunterSetup-<version>.exe       ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunterSetup.exe
+scp -i <key> JobHunter-<version>-mac.dmg        ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunter.dmg
+scp -i <key> JobHunter-<version>-x86_64.AppImage ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunter.AppImage
+```
+
+**Forcing upgrades**: set *Minimum client version* in the admin panel
+(Client Config). Older clients are then refused with `client_outdated`. The
+client's version comes from `client/utils/version.py`.
+
+---
+
+## 6. Backups
+
+```bash
+# Database -> compressed dump in ~
+cd ~/job-hunter-server
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > ~/jobhunter-$(date +%F).sql.gz
+
+# Restore into an empty database
+gunzip -c ~/jobhunter-YYYY-MM-DD.sql.gz | docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+
+# Uploaded resumes
+docker run --rm -v job-hunter-server_resumes_data:/d -v ~:/out alpine tar czf /out/resumes-$(date +%F).tgz -C /d .
+```
+
+Copy dumps off the VM (`scp ubuntu@130.210.41.127:~/jobhunter-*.sql.gz .`),
+and copy `.env` somewhere safe as well. Without `JWT_SECRET`, every session
+is invalidated.
+
+---
+
+## 7. Health checks and troubleshooting
+
+```bash
+curl -s https://job-hunter-admin.jesterclub.in/health          # {"status":"ok"}
+curl -sI https://job-hunter.jesterclub.in/ | head -1            # HTTP/2 200
+docker compose ps                                              # app/db should be (healthy)
+docker compose logs --tail=100 app
+docker compose logs --tail=100 caddy
+docker stats --no-stream                                       # memory use (1GB VM!)
+docker image prune -f                                          # reclaim space from old image builds
+```
+
+| Symptom | Fix |
+|---|---|
+| Browser shows a certificate error on a new domain | Check the DNS A record exists (`nslookup <domain> 8.8.8.8`), then `docker compose restart caddy` |
+| Certificate is from `acme-staging` | Caddy fell back to the staging CA after repeated failures. Fix the cause, then `docker compose restart caddy`, and confirm `"issuer":"acme-v02.api.letsencrypt.org-directory"` in `docker compose logs caddy` |
+| Site shows old content | Re-run `job-hunter-site/deploy.py`, then hard-refresh. `index.html` references hashed asset names |
+| `/admin` 404s | `app/static/admin` was empty when the image was built. Re-run `job-hunter-admin/deploy.py` |
+| Download buttons 404 | The installer file is missing from `releases/` (section 5) |
+| `app` keeps restarting | `docker compose logs app`. Usually a bad `.env` value (production refuses a weak `JWT_SECRET`) |
+| Out of memory | Make sure `ollama` isn't running (`docker compose ps`) |
+
+### OCI has two firewalls
+
+1. **Inside the VM**: OCI images ship an iptables ruleset that rejects
+   everything except SSH, ahead of `ufw`. Ports 80/443 were added with:
+   ```bash
+   sudo iptables -I INPUT 5 -p tcp --dport 80  -m state --state NEW,ESTABLISHED -j ACCEPT
+   sudo iptables -I INPUT 6 -p tcp --dport 443 -m state --state NEW,ESTABLISHED -j ACCEPT
+   sudo netfilter-persistent save
+   ```
+   They must appear above the `REJECT` line in `sudo iptables -L INPUT -n --line-numbers`.
+2. **In the OCI console**: VCN, Security Lists, Ingress Rules. TCP 80 and
+   443 from `0.0.0.0/0`, plus the same rules on any attached Network
+   Security Group.
+
+---
+
+## 8. Rebuilding the VM from scratch
+
+1. Install Docker Engine + the compose plugin and add `ubuntu` to the
+   `docker` group. Open ports 80/443 (both firewall layers above).
+2. `git clone https://github.com/Suyashtripathi151/job-hunter-server.git ~/job-hunter-server`
+3. `cp .env.example .env` and fill in `JWT_SECRET`
+   (`python3 -c "import secrets; print(secrets.token_urlsafe(48))"`),
+   `POSTGRES_PASSWORD`, `SITE_DOMAIN`, `ADMIN_DOMAIN` and the `BREVO_*` keys.
+   Then `chmod 600 .env`.
+4. On a small VM, keep Ollama off by creating `docker-compose.override.yml`:
+   ```yaml
+   services:
+     ollama:
+       profiles: ["ollama"]
+   ```
+5. Point both DNS A records at the new IP.
+6. From your machine: `job-hunter-admin/deploy.py --host ubuntu@<ip>` (this
+   uploads the admin build and builds `app`), then
+   `job-hunter-site/deploy.py --host ubuntu@<ip>`.
+7. On the VM: `docker compose up -d --build`, then
+   `docker compose run --rm migrate`, then the `app.seed` command from
+   section 3 to create the admin.
+8. Upload the installers (section 5) and restore a backup if you have one
+   (section 6).
 
 ---
 
 ## Ollama
 
-> **Not running on the current VM (130.210.41.127).** With ~1GB RAM it is
-> too small, and `docker-compose.override.yml` there puts `ollama` behind a
-> profile. The notes below describe the previous 16GB VM (155.248.241.71).
+The `ollama` service (CPU-only local model, e.g. `llama3.1:8b`, ~5GB) is
+defined in `docker-compose.yml` but **switched off on this VM**, which has
+too little RAM. The AI provider is chosen in the admin panel (AI Provider),
+so OpenAI or Claude work without it.
 
-**Installed and running** as of 2026-07-20, as its own `ollama` service in
-`docker-compose.yml` (official `ollama/ollama:latest` image, CPU-only - no
-GPU on this host), on the same `internal` network as `app` so it's reachable
-at `http://ollama:11434` and never published to the host/internet. Model in
-use: `llama3.1:8b` (Q4_K_M, ~4.9GB), pulled into the `ollama_data` named
-volume so it survives container recreation.
-
-### Updating / re-pulling the model
+To use Ollama on a host with roughly 8GB or more of RAM:
 
 ```bash
-ssh -i <key> ubuntu@155.248.241.71
-cd ~/job-hunter-server
-docker compose exec ollama ollama pull llama3.1:8b   # or a different model tag
-docker compose exec ollama ollama list                # confirm what's present
+docker compose --profile ollama up -d ollama   # or delete the override file
+docker compose exec ollama ollama pull llama3.1:8b
 ```
 
-### Gotchas hit wiring this up
+Then select Ollama in the admin panel, with base URL `http://ollama:11434`.
+Things to know:
 
-- **`internal` network has no outbound routing** (by design, to isolate
-  `db` from the internet). `ollama` needs internet access to reach
-  `registry.ollama.ai` for `ollama pull`, so it's attached to both
-  `internal` (to talk to `app`) and `web` (for outbound egress) in
-  `docker-compose.yml`. It's still never published to the host, so this
-  doesn't expose it externally - `web` just isn't marked `internal: true`
-  the way the `db`-facing network is.
-- **The admin-panel-configured provider (DB row) always wins over `.env`**
-  (see `app/services/ai_config_service.py`'s resolution order, documented
-  in its own docstring). If someone already saved AI settings from the
-  admin panel before `.env`'s `OLLAMA_BASE_URL`/`OLLAMA_MODEL` were set
-  correctly, that DB row keeps the old values indefinitely - editing
-  `.env` alone silently does nothing. Fix it the same way the admin panel
-  would: `PUT /api/v1/admin/ai-config` with the corrected
-  `ollama_base_url`/`ollama_model`, or through the admin UI itself. Verify
-  with `POST /api/v1/admin/ai-config/test`, which runs one real sample
-  question through whichever provider is currently active - this is the
-  fastest way to confirm the whole chain (network, model, JSON-answer
-  parsing) actually works, rather than testing `ollama` in isolation.
-- **First request after a cold start is slow.** Loading a ~5GB model into
-  RAM on CPU took well over 45s in testing (under the 180s
-  `OLLAMA_TIMEOUT_SECONDS` the app allows, but past what a short client
-  timeout would tolerate). `OllamaProvider` sets `keep_alive: 30m` so the
-  model stays resident after that first call - only the first request of
-  a burst pays the load cost. If cold-start latency on a user's first
-  request becomes a problem, look at calling `provider.warmup()` (already
-  implemented, just currently unused) e.g. on app startup or a periodic
-  ping.
-
-### Feasibility / specs this was sized against
-
-VM specs:
-
-| | |
-|---|---|
-| CPU | 4 vCPU, AMD EPYC 7551 (Zen 1, KVM-virtualized), AVX2 supported (no AVX-512) |
-| RAM | 16GB total, ~14GB free/available (the app+db+caddy compose stack is capped at ~1.6GB combined via `deploy.resources.limits`) |
-| GPU | none - only a virtual/paravirtual display device, no CUDA/ROCm path |
-| Disk | 45GB volume, 39GB free |
-
-**Verdict: fine for small-to-mid models, CPU-only inference.**
-
-- AVX2 means llama.cpp-based CPU inference (what Ollama uses under the hood)
-  runs reasonably, not GPU-fast. Expect roughly single-digit tokens/sec on
-  a 7-8B Q4 model with 4 cores - workable for background/batch use
-  (e.g. tailoring a resume asynchronously), not snappy for a live chat UI.
-- RAM comfortably fits 7-9B models at Q4 quantization (~4-5GB resident) with
-  headroom to spare, and 13B at Q4 (~7-8GB) if nothing else heavy is
-  running concurrently. Avoid 30B+ - quantized weights alone start
-  exceeding disk headroom and RAM gets tight next to the existing stack.
-- Disk: 39GB free comfortably holds several small/mid models
-  (`ollama pull` for a Q4 7B model is typically 4-5GB).
-- No swap configured (`Swap: 0B`) - if a model's memory footprint is
-  misjudged, the process gets OOM-killed rather than swapping (slowly) to
-  disk. Worth adding a few GB of swap as a safety net before running
-  anything at the top of the RAM budget.
-
-`llama3.1:8b` is what's deployed. Other comfortably CPU-viable Q4 options on
-this box if a different model is wanted: `mistral:7b`, `phi3:mini`,
-`gemma2:9b`. The compose service caps `ollama` at 3 CPUs / 6GB RAM,
-reserving the 4th core and remaining RAM headroom for the existing
-FastAPI/Postgres/Caddy stack (see `deploy.resources.limits` on the `ollama`
-service in `docker-compose.yml`).
+- The provider saved in the admin panel (database) always wins over `.env`.
+  Change it there, then use the panel's *Test* button
+  (`POST /api/v1/admin/ai-config/test`).
+- `ollama` is attached to the `web` network so `ollama pull` can reach the
+  internet. The `internal` network has no outbound route by design. It is
+  never published to the host.
+- The first request after a cold start loads the model into RAM and can
+  take over 45 seconds. `keep_alive: 30m` keeps it loaded afterwards.
