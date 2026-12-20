@@ -35,9 +35,7 @@
 	# Everything else on this host is static - the API is not exposed here.
 	@backend path /api/v1/inquiries /downloads/*
 	handle @backend {
-		reverse_proxy app:8000 {
-			header_up X-Forwarded-Proto {scheme}
-		}
+		reverse_proxy app:8000
 	}
 
 	# Built site, bind-mounted read-only from ~/job-hunter-site (see
@@ -59,9 +57,7 @@
 	encode gzip zstd
 	import security_headers
 
-	reverse_proxy app:8000 {
-		header_up X-Forwarded-Proto {scheme}
-	}
+	reverse_proxy app:8000
 
 	log {
 		output stdout
