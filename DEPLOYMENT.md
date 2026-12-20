@@ -56,10 +56,10 @@ Docker volumes: `pgdata` (database), `resumes_data` (uploaded resumes),
 The scripts expect the repos side by side:
 
 ```
-D:\job-hunter-server\   this repo
-D:\job-hunter-admin\    admin panel
-D:\job-hunter-site\     public site
-D:\job-hunter\          desktop client
+D:\my projects\Job-hunter\job-hunter-server\   this repo
+D:\my projects\Job-hunter\job-hunter-admin\    admin panel
+D:\my projects\Job-hunter\job-hunter-site\     public site
+D:\my projects\Job-hunter\job-hunter\          desktop client
 ```
 
 Building the site and admin panel needs Node.js. Running the `deploy.py`
@@ -72,7 +72,7 @@ scripts needs Python 3 and `ssh`/`scp` on PATH.
 ### Public site (`job-hunter-site`)
 
 ```powershell
-cd D:\job-hunter-site
+cd "D:\my projects\Job-hunter\job-hunter-site"
 python deploy.py --key "$HOME\Downloads\ssh-key-2026-10-29.key"
 ```
 
@@ -82,7 +82,7 @@ This builds `dist/` locally, uploads it and swaps it in at
 ### Admin panel (`job-hunter-admin`)
 
 ```powershell
-cd D:\job-hunter-admin
+cd "D:\my projects\Job-hunter\job-hunter-admin"
 python deploy.py --key "$HOME\Downloads\ssh-key-2026-10-29.key"
 ```
 
@@ -225,7 +225,7 @@ with no rebuild or restart.
 **Build** (each OS builds its own installer; see `job-hunter/client/BUILD.md`):
 
 ```powershell
-cd D:\job-hunter\client
+cd "D:\my projects\Job-hunter\job-hunter\client"
 python build.py                 # Windows: needs Inno Setup 6
 # -> packaging\windows\output\JobHunterSetup-<version>.exe
 ```
