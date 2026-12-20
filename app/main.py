@@ -2,9 +2,10 @@
 
 Serves:
   - the JSON API under /api/v1 (desktop clients + admin panel)
-  - the built React SPA (public marketing site + admin panel) at the
-    site root (static files with an index.html fallback for
-    client-side routes, e.g. /dashboard, /users)
+  - the built admin panel SPA (job-hunter-admin repo) at the site root
+    (static files with an index.html fallback for client-side routes,
+    e.g. /admin/users). The public marketing site is a separate repo
+    (job-hunter-site) that Caddy serves on its own domain.
 """
 
 from __future__ import annotations

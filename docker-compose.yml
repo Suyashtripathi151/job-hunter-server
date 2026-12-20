@@ -4,13 +4,16 @@
 #   docker compose run --rm migrate       # alembic upgrade head (run once per deploy)
 #   docker compose logs -f app
 #
-# Layout: caddy terminates TLS on 80/443 (Let's Encrypt, auto-renewed) and
-# proxies to app. app and db only talk to each other over the internal
-# network - neither is published on the host, which is the main hardening
-# win of this file (smaller attack surface than `docker run -p 8000:8000`).
+# Layout: caddy terminates TLS on 80/443 (Let's Encrypt, auto-renewed) for
+# two hostnames - ADMIN_DOMAIN, proxied to app (admin panel + API), and
+# SITE_DOMAIN, the public site served as static files from SITE_DIR (the
+# job-hunter-site build). app and db only talk to each other over the
+# internal network - neither is published on the host, which is the main
+# hardening win of this file (smaller attack surface than
+# `docker run -p 8000:8000`).
 #
 # Requires a .env file (copy .env.example) plus:
-#   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DOMAIN
+#   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, SITE_DOMAIN, ADMIN_DOMAIN
 
 x-logging: &default-logging
   driver: json-file
@@ -147,9 +150,14 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMAIN: ${DOMAIN}
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The public site (job-hunter-site repo). Its deploy.py swaps a fresh
+      # build into <SITE_DIR>/dist; mounting the parent dir (not dist
+      # itself) means that swap is picked up without restarting caddy.
+      - ${SITE_DIR:-../job-hunter-site}:/srv/job-hunter-site:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

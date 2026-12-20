@@ -39,18 +39,23 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 - API docs: http://127.0.0.1:8000/docs (disabled when `ENVIRONMENT=production`)
-- Public site: http://127.0.0.1:8000/ (build it first, see below)
-- Admin panel: http://127.0.0.1:8000/admin (sign in at `/admin/login`)
+- Admin panel: http://127.0.0.1:8000/admin (build it first, see below; sign in at `/admin/login`)
 - Health check: http://127.0.0.1:8000/health
+
+## Related repos
+
+| Repo | Production URL |
+|---|---|
+| `job-hunter-site`: public marketing site (static) | https://job-hunter.jesterclub.in |
+| `job-hunter-admin`: admin panel | https://job-hunter-admin.jesterclub.in/admin |
+| `job-hunter-server` (this): API, installers, compose/Caddy stack | https://job-hunter-admin.jesterclub.in/api/v1 |
 
 ## Admin panel
 
-The public marketing site and admin panel are a single SPA in a
-**separate repo** (`../job-hunter-admin`). It is served by this backend
-at the site root (same-origin, no CORS) — the public pages live at `/`
-and the admin panel at `/admin`. Its build writes into this project's
-`app/static/admin`, and this server serves those files. It is not a
-separate running process.
+The admin panel is a **separate repo** (`../job-hunter-admin`). It is
+served by this backend (same-origin, no CORS) at `/admin`, and `/`
+redirects there. Its build writes into this project's `app/static/admin`,
+and this server serves those files. It is not a separate running process.
 
 ```powershell
 cd ..\job-hunter-admin
@@ -58,10 +63,17 @@ npm install
 npm run build      # -> ..\job-hunter-server\app\static\admin
 ```
 
-Then this server serves it at `http://<server>/`. If those static
-files are absent the API still works; only the root and its client
-routes 404. See `../job-hunter-admin/README.md` for details and the
-`ADMIN_BUILD_OUT` override.
+If those static files are absent the API still works; only `/admin` 404s.
+See `../job-hunter-admin/README.md` for details and the `ADMIN_BUILD_OUT`
+override.
+
+## Public site
+
+The public site (`job-hunter-site`) is not served by this app. In
+production, Caddy serves its static build on `SITE_DOMAIN` and forwards
+only `/api/v1/inquiries` and `/downloads/*` to this app (see `Caddyfile`).
+For local development, run its Vite dev server, which proxies those paths
+here.
 
 ## Configuration (.env)
 

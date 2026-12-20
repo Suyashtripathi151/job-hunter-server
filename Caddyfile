@@ -1,13 +1,20 @@
-{$DOMAIN} {
-	# Caddy handles ACME (Let's Encrypt) automatically for a public DOMAIN
-	# and persists certs in the caddy_data volume - no manual TLS setup.
-	encode gzip zstd
+# Two sites, one Caddy. Caddy handles ACME (Let's Encrypt) automatically
+# for each public hostname and persists certs in the caddy_data volume.
+#
+#   SITE_DOMAIN   public marketing site (job-hunter-site repo, static files)
+#   ADMIN_DOMAIN  admin panel + API + installers (this backend)
+#
+# Both come from .env. ADMIN_DOMAIN may list several comma-separated
+# hostnames, e.g. "job-hunter-admin.jesterclub.in, 1-2-3-4.sslip.io",
+# because {$VAR} is substituted before the Caddyfile is parsed. Keep an
+# old hostname listed while installed clients still point at it.
 
-	# Browser-side hardening for the SPA (public site + admin panel).
-	# The SPA loads only same-origin scripts/styles/images, so a strict
-	# CSP costs nothing - and blocks injected scripts and javascript:
-	# URLs from running on the origin that holds the admin refresh token.
-	# 'unsafe-inline' is for style only (React style={} attributes).
+# Browser-side hardening shared by both sites. Each SPA loads only
+# same-origin scripts/styles/images, so a strict CSP costs nothing - and
+# blocks injected scripts and javascript: URLs, which matters most on the
+# admin origin that holds the admin refresh token. 'unsafe-inline' is for
+# style only (React style={} attributes).
+(security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -17,6 +24,40 @@
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
+}
+
+{$SITE_DOMAIN} {
+	encode gzip zstd
+	import security_headers
+
+	# The site's only backend calls, forwarded so they stay same-origin
+	# (no CORS): the download-inquiry form and the installers themselves.
+	# Everything else on this host is static - the API is not exposed here.
+	@backend path /api/v1/inquiries /downloads/*
+	handle @backend {
+		reverse_proxy app:8000 {
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	# Built site, bind-mounted read-only from ~/job-hunter-site (see
+	# docker-compose.yml). Unknown paths fall back to index.html so React
+	# Router can handle client-side routes like /download.
+	handle {
+		root * /srv/job-hunter-site/dist
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$ADMIN_DOMAIN} {
+	encode gzip zstd
+	import security_headers
 
 	reverse_proxy app:8000 {
 		header_up X-Forwarded-Proto {scheme}

@@ -1,47 +1,69 @@
 # Deploying to the Ubuntu/OCI VM
 
-Live at `https://155-248-241-71.sslip.io` (see [Why sslip.io](#domainless-tls-sslipio) below).
-Stack: `docker-compose.yml` runs `app` (this repo) + `db` (Postgres) +
-`caddy` (reverse proxy / TLS) + `ollama` (local AI provider, CPU-only - see
-[Ollama](#ollama) below). The admin panel (`../job-hunter-admin`, separate
-repo) is built into `app/static/admin` and baked into the `app` image at
-build time - there is no separate admin container.
+Live at:
 
-Server: `ubuntu@155.248.241.71` (OCI free-tier instance, 4 vCPU / 16GB RAM,
-no GPU).
+| URL | Serves | Repo |
+|---|---|---|
+| https://job-hunter.jesterclub.in | Public marketing site (static) | `job-hunter-site` |
+| https://job-hunter-admin.jesterclub.in/admin | Admin panel | `job-hunter-admin` |
+| https://job-hunter-admin.jesterclub.in/api/v1 | API used by the desktop client and admin panel | this repo |
+
+Stack: `docker-compose.yml` runs `app` (this repo) + `db` (Postgres) +
+`caddy` (reverse proxy / TLS for both hostnames). The admin panel is built
+into `app/static/admin` and baked into the `app` image at build time. The
+public site is plain static files that Caddy serves from
+`~/job-hunter-site/dist`. Neither has its own container.
+
+Server: `ubuntu@130.210.41.127` (OCI instance, ~1GB RAM + 4GB swap, no
+GPU). An untracked `docker-compose.override.yml` on the VM disables the
+`ollama` service, which needs ~6GB. See [Ollama](#ollama).
+
+`130-210-41-127.sslip.io` is still listed in `ADMIN_DOMAIN` as an alias,
+so clients configured with that address keep working.
+
+The previous VM (`ubuntu@155.248.241.71`, `https://155-248-241-71.sslip.io`,
+4 vCPU / 16GB, ran Ollama) is a separate deployment with its own database.
+Client builds up to and including the one that defaulted to that address
+still talk to it.
 
 ---
 
-## Updating the admin panel UI
+## Updating the public site
 
-The admin repo is private and the VM authenticates via a **deploy key**
-(read-only, scoped to `job-hunter-admin` only - see
-[Repo auth on the VM](#repo-auth-on-the-vm)). To ship a UI change someone
-pushed to `job-hunter-admin`'s `main` branch:
+From a checkout of `job-hunter-site` on your machine:
 
-```bash
-ssh -i <key> ubuntu@155.248.241.71
-
-cd ~/job-hunter-admin
-git pull --ff-only
-npm install --silent    # skip if package.json didn't change
-npm run build            # writes into ../job-hunter-server/app/static/admin
-
-cd ~/job-hunter-server
-docker compose up -d --build app   # rebuild the image (bakes in new static/admin) and recreate the container
+```powershell
+python deploy.py --key <path-to-ssh-key>
 ```
 
-`caddy` and `db` are untouched - `docker compose up -d --build app` only
-rebuilds/recreates `app`. Verify: `curl -s https://155-248-241-71.sslip.io/ | grep -o 'index-[A-Za-z0-9]*\.\(js\|css\)'`
-and confirm the asset hash changed from the previous deploy.
+This builds locally, uploads the build, and swaps it into
+`~/job-hunter-site/dist`. It's live immediately; Caddy needs no restart.
+
+## Updating the admin panel UI
+
+From a checkout of `job-hunter-admin` next to this repo:
+
+```powershell
+python deploy.py --key <path-to-ssh-key>
+```
+
+This builds into `../job-hunter-server/app/static/admin`, uploads it to the
+same path on the VM, and runs `docker compose up -d --build app` there, which
+rebuilds the image with the new files baked in. `caddy` and `db` are
+untouched. Verify: `curl -s https://job-hunter-admin.jesterclub.in/admin | grep -o 'index-[A-Za-z0-9_-]*\.\(js\|css\)'`
+and confirm the asset hash changed.
+
+The VM has no Node and no access to the private site/admin repos. Both are
+built on your machine and only the build output is uploaded.
 
 ## Updating the server (this repo)
 
 ```bash
-ssh -i <key> ubuntu@155.248.241.71
+ssh -i <key> ubuntu@130.210.41.127
 cd ~/job-hunter-server
 git pull --ff-only        # public repo, no auth needed
 docker compose up -d --build app
+docker compose up -d caddy        # only if Caddyfile / caddy env changed (recreates caddy)
 docker compose run --rm migrate   # only if there are new alembic revisions
 ```
 
@@ -49,8 +71,9 @@ docker compose run --rm migrate   # only if there are new alembic revisions
 
 ## Publishing a new client installer
 
-The public Download page links directly to installer files served by
-this server at `/downloads/<file>` (`app/main.py`'s `StaticFiles` mount,
+The public site's Download page links directly to installer files served by
+this server at `/downloads/<file>` (Caddy forwards `/downloads/*` from the
+site's domain to `app`) (`app/main.py`'s `StaticFiles` mount,
 backed by the `./releases` directory bind-mounted read-only into `app` -
 see `docker-compose.yml`). Filenames are **fixed, no version number**, so
 publishing a new release is just overwriting the file in place - no
@@ -62,9 +85,9 @@ the artifacts of a `build-client.yml` run - see that workflow in the
 `job-hunter` repo), then upload each with its exact expected filename:
 
 ```bash
-scp JobHunterSetup-<version>.exe   ubuntu@155.248.241.71:~/job-hunter-server/releases/JobHunterSetup.exe
-scp JobHunter-<version>-mac.dmg    ubuntu@155.248.241.71:~/job-hunter-server/releases/JobHunter.dmg
-scp JobHunter-<version>-x86_64.AppImage ubuntu@155.248.241.71:~/job-hunter-server/releases/JobHunter.AppImage
+scp JobHunterSetup-<version>.exe   ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunterSetup.exe
+scp JobHunter-<version>-mac.dmg    ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunter.dmg
+scp JobHunter-<version>-x86_64.AppImage ubuntu@130.210.41.127:~/job-hunter-server/releases/JobHunter.AppImage
 ```
 
 That's it - Caddy/FastAPI reads the file straight off disk on the next
@@ -88,19 +111,19 @@ scp'd in.
 
 1. Install Docker Engine + Compose plugin (official Docker apt repo), add
    `ubuntu` to the `docker` group.
-2. Install `nodejs`/`npm` (needed to build the admin panel on-box).
-3. `ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable`
+2. `ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable`
    - **not sufficient by itself on OCI**, see below.
-4. Clone `job-hunter-server` (public, plain `git clone https://...`) and
-   `job-hunter-admin` (private, needs the deploy key below) as **sibling**
-   directories under `~ubuntu/` - the Dockerfile's build context expects
-   `../job-hunter-admin`.
-5. Build the admin panel (`npm install && npm run build`), which writes into
-   `job-hunter-server/app/static/admin`.
-6. `cp .env.example .env`, fill in `JWT_SECRET` (generate with
+3. Clone `job-hunter-server` (public, plain `git clone https://...`) into
+   `~ubuntu/job-hunter-server`. No Node and no access to the private
+   site/admin repos is needed on the VM.
+4. `cp .env.example .env`, fill in `JWT_SECRET` (generate with
    `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`),
-   `POSTGRES_PASSWORD`, and `DOMAIN` (see sslip.io section below).
-7. `docker compose up -d --build`, then `docker compose run --rm migrate`,
+   `POSTGRES_PASSWORD`, `SITE_DOMAIN` and `ADMIN_DOMAIN` (see
+   [Domains](#domains) below).
+5. From your machine, run `python deploy.py` in `job-hunter-admin`, which
+   uploads the admin build and builds `app`, and in `job-hunter-site`,
+   which uploads the site to `~/job-hunter-site/dist`.
+6. `docker compose up -d --build`, then `docker compose run --rm migrate`,
    then `docker compose exec app python -m app.seed --email ... --password ...`
    to create the first admin user.
 
@@ -134,18 +157,27 @@ Network Security Group attached, add the same two rules there too.
 Both layers have to be open before Let's Encrypt (or anything else) can
 reach the box on 80/443.
 
-### Domainless TLS: sslip.io
+### Domains
 
-No domain was available at deploy time, and the desktop client refuses plain
-`http://` to remote hosts, so TLS was required regardless. `sslip.io`
-provides free wildcard DNS where `<ip-with-dashes>.sslip.io` resolves to that
-IP automatically - Caddy requests a normal, trusted Let's Encrypt cert
-against it, no domain purchase needed. `DOMAIN=155-248-241-71.sslip.io` in
-`.env`.
+Two DNS **A records** at the `jesterclub.in` registrar, both pointing at
+`130.210.41.127`:
 
-To move to a real domain later: point its A record at `155.248.241.71`,
-change `DOMAIN` in `.env`, `docker compose up -d` (Caddy fetches a new cert
-automatically, no rebuild needed).
+| Hostname | `.env` variable |
+|---|---|
+| `job-hunter.jesterclub.in` | `SITE_DOMAIN` |
+| `job-hunter-admin.jesterclub.in` | `ADMIN_DOMAIN` |
+
+The VM's `.env` has
+`ADMIN_DOMAIN=job-hunter-admin.jesterclub.in, 130-210-41-127.sslip.io`.
+`ADMIN_DOMAIN` can be a comma-separated list, and the sslip.io name keeps
+working for clients configured with it. `sslip.io` is free wildcard DNS
+(`<ip-with-dashes>.sslip.io` resolves to that IP), which is how the server
+got trusted TLS before a domain was bought. The desktop client refuses
+plain `http://` to remote hosts.
+
+Caddy fetches a Let's Encrypt cert for each hostname by itself. After
+changing either variable, run `docker compose up -d caddy` to recreate it with
+the new env. No app rebuild is needed.
 
 **Gotcha hit during setup**: Caddy automatically falls back to the Let's
 Encrypt **staging** CA after repeated certificate-issuance failures, to
@@ -160,16 +192,19 @@ against the production CA - check `docker compose logs caddy` and confirm
 ### Repo auth on the VM
 
 `job-hunter-server` is public - plain HTTPS clone/pull, no credentials.
-`job-hunter-admin` is private - the VM has a dedicated **read-only SSH deploy
-key** at `~/.ssh/job-hunter-admin_deploy_key`, registered on the
-`job-hunter-admin` repo under Settings -> Deploy keys (write access
-unchecked), with a matching `Host github.com` entry in `~/.ssh/config`
-pointing at it. This means a PAT never needs to be pasted again for routine
-pulls - the key is only good for `git clone`/`git pull` on that one repo.
+`job-hunter-admin` and `job-hunter-site` are private and are **not** cloned
+on the current VM. Their `deploy.py` scripts build on your machine and
+upload only the build output over SSH, so the VM needs no GitHub
+credentials or Node. The previous VM (155.248.241.71) used a read-only
+deploy key for `job-hunter-admin` and built on the VM itself.
 
 ---
 
 ## Ollama
+
+> **Not running on the current VM (130.210.41.127).** With ~1GB RAM it is
+> too small, and `docker-compose.override.yml` there puts `ollama` behind a
+> profile. The notes below describe the previous 16GB VM (155.248.241.71).
 
 **Installed and running** as of 2026-07-20, as its own `ollama` service in
 `docker-compose.yml` (official `ollama/ollama:latest` image, CPU-only - no
